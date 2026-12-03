@@ -34,6 +34,7 @@
  *   POST /r/imagen?...&pregunta=bconf&finalidad=confidencial   cuerpo: imagen/PDF/DOCX -> {datos, completo, faltan}   (igual: propone, no guarda)
  *   POST /r/campo                {k, proceso_id, punto}   (la persona confirma que la descripción precargada sigue vigente; no se edita)
  *   GET  /a/embudo/export?campana_id=&conjunto=eventos|personas|gerentes|gerencias|secciones|avance_diario|todos&formato=json|csv&desde=&hasta=&limite=&despues=   embudo de puntos de contacto (solo lectura; sin textos, PIN ni correos)
+ *   GET  /a/embudo/reporte-gerencias?campana_id=   datos del reporte de avance por gerencia (procesos, usuarios, observados); el Excel lo arma la consola
  *   GET  /a/embudo/funnel?campana_id=   tablas de la trazabilidad (resumen, embudo por gerencia, secciones, gerentes, usuarios, evolucion)
  *   POST /a/embudo/backfill      {campana_id}   reconstruye eventos desde los datos anteriores (reconstruido=1; repetirla no duplica) y toma la foto inicial del avance
  *   POST /a/embudo/marcar-enviado {campana_id, encuestado_ids[]}   el administrador MBC marca que preparó el correo (.eml) de acceso de un Gerente/Supervisor (canal outlook)
@@ -125,6 +126,7 @@ import { ambitoDe, enSecs, claveArea, registrarAccion } from './ambito.js';
 import { limpiarDatos, evaluar, resumenTexto, UBICACIONES, ESQUEMA_IA, PROMPT_IA, desdeSalidaIA, camposMatriz } from './confidencial.js';
 import { PUNTO_CAMPO, ACTOR_IA, ACTOR_CONSOLA, actorEncuestado, sentenciasHistorial, conBorrados, ultimosEventos, puedeAutomatico, valoresDeProceso, validarCampoDeEncuesta, rutaHistorialMatriz, puntosValidados } from './matriz-sync.js';
 import { HttpError, ahora, uid, txt, normal, mismaArea, log, mascara, igualSeguro, tokenNuevo, pinValido, salNueva, hashPin, verificarPin } from './comun.js';
+import { calcularReporteGerencias } from './reporte-gerencias.js';
 import { registrarEventos, visitanteValido, eventosEnlaceCompartido, eventoDelegados, eventosPersonasAgregadas, eventoEnlaceAbierto, eventosIngreso, eventoPrimeraRespuesta, backfillEmbudo, exportarEmbudo, eventoEncuestaTerminada, calcularFunnel, eventosGerenteIngreso, rutaMarcarEnviado } from './embudo.js';
 import { fotoDiaria } from './embudo-areas.js';
 import { hashClaveSup, listaSupervisores, gestionarSupervisores, rutaPersonaPerfil, rutaUsuario, rutaClavesPerfiles, aplicarPerfil, asignarSeccionesYProcesos } from './usuarios.js';
@@ -2958,6 +2960,13 @@ async function rutaAdminFunnel(env, url) {
   return calcularFunnel(env, camp, BLOQUES);
 }
 
+// Datos del reporte de avance por gerencia (botón «Reporte por gerencia» de Matriz y validación). Solo administración MBC.
+async function rutaAdminReporteGerencias(env, url) {
+  const camp = await env.DB.prepare('SELECT id, nombre FROM campanas WHERE id=?').bind(txt(url.searchParams.get('campana_id'), 60)).first();
+  if (!camp) throw new HttpError(404, 'Campaña no encontrada');
+  return calcularReporteGerencias(env, camp, BLOQUES);
+}
+
 // ---------------------------------------------------------------- escritura acotada del panel del cliente
 // Administrador del cliente: agregar responsables a una sección que YA existe, asignar («delegar») procesos, pedir enlaces y activar el enlace abierto.
 // Supervisor: lo mismo, pero solo dentro de su alcance, sin el enlace abierto y sin gestionar supervisores. Nadie ve respuestas ni toca matriz,
@@ -3156,6 +3165,7 @@ export default {
         if (ruta === 'GET /a/campana/borrados') return json(await rutaBorradosForzados(env, url), 200, h);
         if (ruta === 'GET /a/campana/historial') return json(await rutaHistorialMatriz(env, url), 200, h);
         if (ruta === 'GET /a/embudo/funnel') return json(await rutaAdminFunnel(env, url), 200, h);
+        if (ruta === 'GET /a/embudo/reporte-gerencias') return json(await rutaAdminReporteGerencias(env, url), 200, h);
         if (ruta === 'GET /a/embudo/export') return await exportarEmbudo(env, url, BLOQUES, h);
         if (ruta === 'GET /a/documentos') return json(await rutaDocumentos(env, url), 200, h);
         if (ruta === 'GET /a/documentos/archivo') return await rutaDocumentoArchivo(env, url, h);

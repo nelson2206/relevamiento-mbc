@@ -56,13 +56,14 @@ export function crearCobertura({ bloques, revisiones, respuestas, validados = []
   }
 
   // Puntos cubiertos entre todas las personas, sin repetir: marcados por ellas, precarga que confirmaron o campos que validaron.
-  function puntosUnidos(pid) {
+  function cubiertos(pid) {
     const cub = new Set(Object.keys(val[pid] || {}));
     Object.values(todas[pid] || {}).forEach(filas => filas.forEach(f => {
       validos.forEach(k => { if (puntoListo(f.ck, k) || confirmado(f.ck, k)) cub.add(k); });
     }));
-    return cub.size;
+    return cub;
   }
+  const puntosUnidos = pid => cubiertos(pid).size;
 
   // cobertura(pid): estado del proceso entre todas las personas · cobertura.persona(pid, eid): avance de una persona en ese proceso
   const cobertura = function (pid) {
@@ -78,5 +79,7 @@ export function crearCobertura({ bloques, revisiones, respuestas, validados = []
     return { estado, personas: personas.size, completos, puntos: Math.min(unidos, total), total, preguntas: (preguntas[pid] || new Set()).size };
   };
   cobertura.persona = avancePersona;
+  // Puntos del checklist que siguen sin resolver en el proceso, entre todas las personas (los mismos que no suma `puntos`). Un punto «no aplica» ya está resuelto.
+  cobertura.faltantes = pid => { const cub = cubiertos(pid); return puntos.filter(k => !cub.has(k)); };
   return cobertura;
 }

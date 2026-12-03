@@ -330,7 +330,7 @@ async function conjuntoEventos(env, camp, q, cuentas) {
 }
 
 // base: lo que devuelve cargarBase (se comparte con las áreas y la foto diaria para leer cada tabla una sola vez).
-async function conjuntoPersonas(env, camp, bloques, cuentas, base) {
+export async function conjuntoPersonas(env, camp, bloques, cuentas, base) {
   base = base || await cargarBase(env, camp, bloques);
   const q = (sql, ...a) => env.DB.prepare(sql).bind(camp.id, ...a).all().then(r => r.results);
   const { enc, procs, revs, resp, asig, cobertura } = base;
