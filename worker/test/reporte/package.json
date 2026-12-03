@@ -1,0 +1,15 @@
+{
+  "name": "reporte-gerencias-pruebas",
+  "private": true,
+  "type": "module",
+  "description": "Herramientas solo para probar el reporte por gerencia: ExcelJS arma el libro y HyperFormula recalcula sus f\u00c3\u00b3rmulas. No forman parte del worker ni de la consola.",
+  "devDependencies": {
+    "exceljs": "4.4.0",
+    "hyperformula": "2.7.1",
+    "playwright-core": "1.49.1"
+  },
+  "scripts": {
+    "verificar": "node verificar.mjs",
+    "navegador": "node navegador.mjs"
+  }
+}

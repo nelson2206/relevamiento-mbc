@@ -500,6 +500,7 @@
 <script src="flujo-admin.js"></script>
 <script src="usuarios-consola.js"></script>
 <script src="documentos-consola.js"></script>
+<script src="reporte-gerencias-consola.js"></script>
 <script>
 'use strict';
 (function(){
@@ -1875,7 +1876,8 @@
           ACT_ORDEN.map(function(k){ return '<option value="' + k + '"' + (k === FM.act ? ' selected' : '') + '>' + ACT_TXT[k] + '</option>'; }).join('') + '</select></div>' +
         '<div><button class="btn btn-ghost" id="mMasBtn" type="button" aria-expanded="' + FM.mas + '" aria-controls="mMas">Más filtros</button></div>' +
         '<div><button class="btn btn-navy" id="mExportar" type="button">Exportar matriz (Excel)</button></div>' +
-        '<div><button class="btn btn-ghost" id="mTrazabilidad" type="button" title="Excel de trazabilidad del llenado: resumen, gerencia, secciones, usuarios y definiciones">Exportar trazabilidad (Excel)</button></div>' +
+        '<div class="row" style="flex-wrap:nowrap"><button class="btn btn-ghost" id="mTrazabilidad" type="button" title="Excel de trazabilidad del llenado: resumen, gerencia, secciones, usuarios y definiciones">Exportar trazabilidad (Excel)</button>' +
+        '<button class="btn btn-ghost" id="mReporteGer" type="button" title="Excel de avance por gerencia: una hoja por gerencia con procesos completados y pendientes, usuarios y procesos observados">Reporte por gerencia (Excel)</button></div>' +
       '</div><div id="mMas" class="mas' + (FM.mas ? '' : ' hidden') + '">' + panelMas() + '</div>' +
       '<div id="mFlujo" class="row" style="margin:6px 0"></div><div id="mResumen" class="cob"></div><div id="mLista"></div>';
     var repintar = function(){ pintarMatrizLista(); };
@@ -1889,6 +1891,10 @@
     });
     $('#mExportar').addEventListener('click', exportarMatriz);
     $('#mTrazabilidad').addEventListener('click', function(){ exportarFunnel(this); });
+    $('#mReporteGer').addEventListener('click', function(){
+      if (!window.ReporteGerencias) { alert('No se cargó el generador del reporte. Actualiza la página (Ctrl+F5) e inténtalo de nuevo.'); return; }
+      window.ReporteGerencias.exportar({api: api, campana: C.campana, boton: this});
+    });
     pintarMatrizLista();
   }
 
