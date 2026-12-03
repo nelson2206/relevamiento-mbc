@@ -1,6 +1,6 @@
 # Ambiente de pruebas del reporte por gerencia
 
-Campaña **ficticia** («Demo reporte por gerencia») que reproduce las cifras de control de la HU con datos inventados: 370 vigentes · 143 completados · 23 entrevistas · 204 pendientes (14 en curso, 190 sin iniciar) · 11 marcadores «por relevar» fuera de las cifras · inventario anterior 285 (80 completados), agregados en la encuesta 65 (61), consultor 20 (2) · 18 gerencias · 55 personas (una en «BD DMS Proyect», sin hoja). Incluye casos límite: procesos fuera de alcance, «ya no se hace» sobre procesos que otra persona sí toma y sobre procesos que nadie toma, «existe, pero no participo», un proceso con entrevista y completado a la vez, y procesos respondidos por dos personas.
+Campaña **ficticia** («Demo reporte por gerencia») que reproduce las cifras de control de la HU con datos inventados: 370 vigentes · 143 completados · 23 entrevistas · 204 pendientes (14 en curso, 190 sin iniciar) · 11 marcadores «por relevar» fuera de las cifras. Los 23 de entrevista son «completados por MBC» (cuentan como Completado: 166 completados en el reporte, 24 con MBC como realizador) · inventario anterior 285 (80 completados), agregados en la encuesta 65 (61), consultor 20 (2) · 18 gerencias · 55 personas (una en «BD DMS Proyect», sin hoja). Incluye casos límite: procesos fuera de alcance, «ya no se hace» sobre procesos que otra persona sí toma y sobre procesos que nadie toma, «existe, pero no participo», un proceso con entrevista y completado a la vez, y procesos respondidos por dos personas.
 
 No toca producción. Los datos esperados se calculan en `semilla.mjs` al sembrar, no se leen del reporte.
 
@@ -26,7 +26,11 @@ cd ..  &&  python -m http.server 8080 --bind 127.0.0.1     # consola en http://l
 - A mano: entra a la consola con el código de administrador de `worker/.dev.vars` → abre «Demo reporte por gerencia» → pestaña **Matriz y validación** → **Reporte por gerencia (Excel)**.
 - Automático: `cd worker/test/reporte && node navegador.mjs` (usa Chrome o Edge; abre la consola, pulsa el botón y revisa la descarga).
 
-Cifras que debe mostrar el Resumen: 370 · 143 · 23 · 204. Control Interno: 21 / 12 / 9 / 57,1 %.
+Cifras que debe mostrar el Resumen: 370 vigentes · 166 completados (24 por MBC: 23 + 1 completado por usuarios que también tiene la marca) · 204 pendientes. Control Interno: 21 / 12 / 9 / 57,1 %.
+
+## 3. «Completar procesos» (pestaña Entrevistas)
+- Automático: `node completar-procesos.mjs` (o `npm run completar`): abre la ventana, busca y marca 3 procesos, guarda, comprueba el reporte y el Excel (Completado con MBC) y desmarca uno. **Modifica la base local**: al terminar corre `node cargar-local.mjs`.
+- A mano: Entrevistas → **Completar procesos** → escribe un código (p. ej. `DEM-366`) → marca → Guardar → Matriz y validación → **Reporte por gerencia (Excel)**: el proceso figura en Completados con «MBC» en la columna «Completado por».
 
 ## Qué revisar a mano en Excel (lo que no se automatiza)
 - Que los hipervínculos del Resumen lleven a cada hoja y «Ver procesos observados →» a la hoja de observados.

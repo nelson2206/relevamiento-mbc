@@ -54,12 +54,15 @@ export function construirSemilla() {
       procesos.push({ id: `${C}-p${String(++np).padStart(3, '0')}`, gerencia: g, seccion: dueno.seccion, nombre: `Proceso ${np}`, sub: k % 3 ? `Subproceso ${np}` : '', fuente, estado, dueno, orden: k });
     }
   });
-  const esp = { vigentes: 0, completados: 0, entrevistas: 0, enCurso: 0, sinIniciar: 0, origen: { inventario: { vig: 0, comp: 0 }, nuevo: { vig: 0, comp: 0 }, consultor: { vig: 0, comp: 0 } }, porGerencia: {} };
-  procesos.forEach(p => {
+  const esp = { vigentes: 0, completados: 0, mbc: 0, entrevistas: 0, enCurso: 0, sinIniciar: 0, origen: { inventario: { vig: 0, comp: 0 }, nuevo: { vig: 0, comp: 0 }, consultor: { vig: 0, comp: 0 } }, porGerencia: {} };
+  // «Completado por MBC» = entrevista realizada: los 23 de Logística (estado E) y el completado por usuarios que además tiene la marca (índice 3). Todos cuentan como Completado.
+  procesos.forEach((p, i) => {
     esp.vigentes++; esp.origen[p.fuente].vig++;
-    const pg = esp.porGerencia[p.gerencia] = esp.porGerencia[p.gerencia] || { vigentes: 0, completados: 0, entrevistas: 0, pendientes: 0 };
+    const pg = esp.porGerencia[p.gerencia] = esp.porGerencia[p.gerencia] || { vigentes: 0, completados: 0, entrevistas: 0, mbc: 0, pendientes: 0 };
     pg.vigentes++;
-    if (p.estado === 'C') { esp.completados++; esp.origen[p.fuente].comp++; pg.completados++; } else if (p.estado === 'E') { esp.entrevistas++; pg.entrevistas++; } else { pg.pendientes++; if (p.estado === 'A') esp.enCurso++; else esp.sinIniciar++; }
+    const mbc = p.estado === 'E' || (p.estado === 'C' && i === 3);
+    if (mbc) { esp.mbc++; pg.mbc++; }
+    if (p.estado === 'C') { esp.completados++; esp.origen[p.fuente].comp++; pg.completados++; } else if (p.estado === 'E') { esp.entrevistas++; esp.completados++; esp.origen[p.fuente].comp++; pg.entrevistas++; pg.completados++; } else { pg.pendientes++; if (p.estado === 'A') esp.enCurso++; else esp.sinIniciar++; }
   });
 
   const resp = (eid, pid, bloque, ids, dias) => sql.push(`INSERT INTO respuestas (encuestado_id, proceso_id, pregunta, texto, checklist, actualizado) VALUES (${q(eid)}, ${q(pid)}, ${q(bloque)}, 'texto de ejemplo', ${q(ck(ids))}, ${q(hace(dias))})`);

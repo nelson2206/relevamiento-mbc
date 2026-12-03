@@ -350,6 +350,7 @@ Es el archivo más grande (unas 300 funciones). Se organiza en pestañas (`data-
 | Detalle de un proceso | `detalle`, `editorMatriz`, `activarEditor`, `leerEditor`, `activarPrecarga`, `seccionPrecarga`, `editarProceso`, `estructurar` | Edición de la matriz, precarga de puntos y pedido de completación a la IA. |
 | Plan de barrido | `pintarBarrido`, `pintarTablaBarrido`, `resumenSecciones`, `prioridadSeccion`, `accion`, `abrirMenu`, `exportarEnlacesSeccion` | Seguimiento por sección: prioridad, avance y acciones. |
 | Entrevistas | `pintarEntrevistas`, `guardarEntrevista`, `filtradasEn`, `lunesDe`, `pintarEntrResumen` | Agenda y estado de entrevistas por semana. |
+| Completar procesos | `completarProcesos` | Ventana con búsqueda y casillas para marcar varios procesos como completados por MBC (entrevista «Realizada»); solo el reporte por gerencia lo cuenta. Ver `REPORTE-gerencias.md`. |
 | Personas y enlaces | `pintarEncuestados`, `listaPersona`, `avanceTotal`, `borrarPersonas`, `borrarRespuestas`, `procesosPersona`, `cambiarPerfil`, `dialogoAccesoPerfil`, `celdaPerfil` | Lista de personas, sus enlaces y su perfil. |
 | Carga y configuración | `leerMatrizExcel`, `normEnc`, `claveEstructura`, `pintarEstructuraResumen`, `resultadoEstructura`, `pintarLogo`, `guardarLogo`, `hoja` | Lectura del Excel de carga y configuración de la campaña. |
 | Acceso del cliente | `pintarAccesoCliente`, `enlaceCliente`, `cargarCliente`, `pintarPanelCliente`, `resumenCliente` | Credencial del cliente, panel de solo lectura y filtros. |

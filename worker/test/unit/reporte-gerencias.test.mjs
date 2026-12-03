@@ -33,7 +33,7 @@ const por = (r, id) => r.procesos.find(x => x.id === id);
 
 test('Estado de cada proceso, origen y exclusiones: los «por relevar», los fuera de alcance y los «no vigentes» no figuran en las tablas', async () => {
   const r = await calcularReporteGerencias((await escenario()).env, camp, BLOQUES);
-  assert.deepEqual(r.procesos.map(p => [p.id, p.estado]), [['p0', 'Completado'], ['p1', 'En curso'], ['p2', 'Sin iniciar'], ['p4', 'Llenado por entrevista'], ['p6', 'Sin iniciar']]);
+  assert.deepEqual(r.procesos.map(p => [p.id, p.estado]), [['p0', 'Completado'], ['p1', 'En curso'], ['p2', 'Sin iniciar'], ['p4', 'Completado'], ['p6', 'Sin iniciar']]);
   assert.equal(por(r, 'p3'), undefined, 'el marcador «por relevar» no figura');
   assert.equal(por(r, 'p5'), undefined, 'p5 solo tiene «ya no se hace»: no es vigente');
   assert.deepEqual(r.excluidos, { por_relevar: 1, por_relevar_completados: 0 });
@@ -85,4 +85,39 @@ test('El endpoint es solo para administración MBC y no devuelve textos de respu
   assert.equal(con.status, 200); assert.equal(con.ok, true);
   assert.ok(!JSON.stringify(con).includes('algo'), 'el texto de la respuesta no sale en el reporte');
   assert.equal((await e.admin('GET', '/a/embudo/reporte-gerencias?campana_id=no-existe')).status, 404);
+});
+
+// ---- Completado por MBC (entrevista «Realizada»): cómo cuenta en el reporte y qué NO toca.
+const marcar = (db, id, valor, extra = '') => db.prepare(`UPDATE procesos SET entrevista=?${extra} WHERE id=?`).run(valor, id);
+
+test('Completado por MBC: una entrevista realizada es Completado con por_mbc, aunque el proceso estuviera en curso o sin iniciar, y no deja puntos pendientes', async () => {
+  const e = await escenario(); marcar(e.db, 'p1', 'realizada'); marcar(e.db, 'p2', 'realizada');
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  for (const id of ['p1', 'p2', 'p4']) { assert.equal(por(r, id).estado, 'Completado', id); assert.equal(por(r, id).por_mbc, 1, id); assert.deepEqual(por(r, id).puntos_pendientes, [], id); }
+  assert.equal(por(r, 'p0').por_mbc, 0, 'lo completado por usuarios sin marca no es de MBC');
+});
+
+test('Completado por MBC: si además respondieron usuarios, se conservan sus nombres; «agendada» no cuenta', async () => {
+  const e = await escenario(); marcar(e.db, 'p0', 'realizada'); marcar(e.db, 'p6', 'agendada');
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  assert.deepEqual([por(r, 'p0').estado, por(r, 'p0').por_mbc, por(r, 'p0').respondieron], ['Completado', 1, ['Beto Rojas']]);
+  assert.deepEqual([por(r, 'p6').estado, por(r, 'p6').por_mbc], ['Sin iniciar', 0]);
+});
+
+test('Completado por MBC: no cambia nada de los usuarios (iniciados, completados, pendientes, situación)', async () => {
+  const e = await escenario(); const antes = (await calcularReporteGerencias(e.env, camp, BLOQUES)).usuarios;
+  marcar(e.db, 'p1', 'realizada'); marcar(e.db, 'p2', 'realizada'); marcar(e.db, 'p0', 'realizada');
+  assert.deepEqual((await calcularReporteGerencias(e.env, camp, BLOQUES)).usuarios, antes);
+});
+
+test('Completado por MBC: un proceso fuera de alcance o «no vigente» (todos dicen «ya no se hace») no figura aunque tenga la marca', async () => {
+  const e = await escenario(); marcar(e.db, 'p5', 'realizada'); marcar(e.db, 'p6', 'realizada', ', fuera_alcance=1');
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  assert.equal(por(r, 'p5'), undefined); assert.equal(por(r, 'p6'), undefined);
+});
+
+test('Completado por MBC: no valida el proceso (validado sigue igual) y el marcador «por relevar» sigue excluido', async () => {
+  const e = await escenario(); marcar(e.db, 'p2', 'realizada'); marcar(e.db, 'p3', 'realizada');
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  assert.equal(por(r, 'p2').validado, 0); assert.equal(por(r, 'p3'), undefined); assert.equal(r.excluidos.por_relevar, 1);
 });

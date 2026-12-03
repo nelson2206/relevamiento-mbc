@@ -10,6 +10,7 @@
   },
   "scripts": {
     "verificar": "node verificar.mjs",
-    "navegador": "node navegador.mjs"
+    "navegador": "node navegador.mjs",
+    "completar": "node completar-procesos.mjs"
   }
 }

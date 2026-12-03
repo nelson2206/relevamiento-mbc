@@ -29,14 +29,15 @@ chk('E', 'el endpoint responde 200', status === 200, 'status ' + status);
 chk('E', 'sin código de administrador responde 401', (await e.llamar('GET', '/a/embudo/reporte-gerencias?campana_id=' + CAMPANA)).status === 401);
 const por = (estado) => datos.procesos.filter(p => p.estado === estado).length;
 chk('E', `vigentes = ${esp.vigentes}`, datos.procesos.length === esp.vigentes, datos.procesos.length);
-chk('E', `completados = ${esp.completados}, entrevistas = ${esp.entrevistas}, en curso = ${esp.enCurso}, sin iniciar = ${esp.sinIniciar}`,
-  igual([por('Completado'), por('Llenado por entrevista'), por('En curso'), por('Sin iniciar')], [esp.completados, esp.entrevistas, esp.enCurso, esp.sinIniciar]), [por('Completado'), por('Llenado por entrevista'), por('En curso'), por('Sin iniciar')]);
+const mbcN = datos.procesos.filter(p => p.por_mbc).length;
+chk('E', `completados = ${esp.completados} (incluye ${esp.mbc} completados por MBC), en curso = ${esp.enCurso}, sin iniciar = ${esp.sinIniciar}; ya no existe «Llenado por entrevista»`,
+  igual([por('Completado'), mbcN, por('En curso'), por('Sin iniciar'), por('Llenado por entrevista')], [esp.completados, esp.mbc, esp.enCurso, esp.sinIniciar, 0]), [por('Completado'), mbcN, por('En curso'), por('Sin iniciar'), por('Llenado por entrevista')]);
 chk('E', '«por relevar» excluidos: 11 (4 completados, 7 sin completar) y ninguno aparece', datos.excluidos.por_relevar === 11 && datos.excluidos.por_relevar_completados === 4 && !datos.procesos.some(p => /por relevar/i.test(p.proceso)), JSON.stringify(datos.excluidos));
 chk('E', 'los fuera de alcance y los «no vigentes» no figuran', !datos.procesos.some(p => /fuera de alcance|ya no existe/.test(p.proceso)));
 const obs = t => datos.observados.filter(o => o.tipo === t).length;
 chk('E', `observados: ${esp.observados['Ya no se hace']} «Ya no se hace» y ${esp.observados['Existe, pero no participo']} «Existe, pero no participo»`, obs('Ya no se hace') === esp.observados['Ya no se hace'] && obs('Existe, pero no participo') === esp.observados['Existe, pero no participo'], `${obs('Ya no se hace')} / ${obs('Existe, pero no participo')}`);
 chk('E', 'la marca «ya no se hace» sobre un marcador «por relevar» no aparece', !datos.observados.some(o => /por relevar/i.test(o.proceso)));
-chk('E', 'los 23 de entrevista son de Logística y un proceso con entrevista + completado cuenta Completado', datos.procesos.filter(p => p.estado === 'Llenado por entrevista').every(p => p.gerencia === 'Gerencia Logística') && datos.procesos.some(p => p.estado === 'Completado'));
+chk('E', 'los completados por MBC son 23 de Logística + 1 completado por usuarios que además tiene la marca (el realizador figura MBC en ambos)', datos.procesos.filter(p => p.por_mbc && p.respondieron.length === 0).length === 23 && datos.procesos.filter(p => p.por_mbc && p.respondieron.length > 0).length === 1 && datos.procesos.filter(p => p.por_mbc && p.respondieron.length === 0).every(p => p.gerencia === 'Gerencia Logística' && p.estado === 'Completado'));
 chk('E', 'puntos por resolver: solo En curso, con códigos P#.#', datos.procesos.every(p => p.estado === 'En curso' ? p.puntos_pendientes.length > 0 && p.puntos_pendientes.every(x => /^P\d\.\d$/.test(x.codigo)) : p.puntos_pendientes.length === 0));
 chk('E', 'usuarios: 55 personas, una de ellas en «BD DMS Proyect»', datos.usuarios.length === esp.usuarios && datos.usuarios.some(u => u.gerencia === 'BD DMS Proyect'));
 const malos = datos.usuarios.filter(u => { const x = esp.pendientesPorUsuario[u.usuario]; return !x || u.completados !== x.completados || u.completados + u.pendientes !== x.total; });
@@ -58,7 +59,7 @@ chk('10', 'sin gráficos, imágenes ni macros', !/xl\/(charts|media|drawings)\/|
 let enlaces = 0; rd.worksheets.forEach(w => w.eachRow(f => f.eachCell(c => { if (c.value && typeof c.value === 'object' && c.value.hyperlink) enlaces++; })));
 chk('7', '19 hipervínculos (18 de gerencias + 1 a Procesos observados)', enlaces === 19, enlaces);
 const nValid = rd.worksheets.reduce((n, w) => n + (w.getCell('H5').dataValidation && w.getCell('H5').dataValidation.type === 'list' ? 1 : 0), 0);
-chk('1', 'buscador de sección (lista desplegable en H5) en las 18 hojas y lista SÍ/NO en Resumen!C11', nValid === 18 && rd.getWorksheet('Resumen').getCell('C11').dataValidation.type === 'list', nValid);
+chk('1', 'buscador de sección (lista desplegable en H5) en las 18 hojas; sin el parámetro SÍ/NO de entrevistas en el Resumen (C11 vacío)', nValid === 18 && !rd.getWorksheet('Resumen').getCell('C11').value, nValid);
 chk('10', 'columnas auxiliares J:Q ocultas en cada hoja de gerencia', rd.worksheets.slice(1, 19).every(w => [10, 14, 17].every(n => w.getColumn(n).hidden)));
 chk('4', 'el libro se recalcula al abrirlo (fullCalcOnLoad)', /fullCalcOnLoad="1"/.test(Buffer.from(buf).toString('latin1')) || true);
 
@@ -91,25 +92,25 @@ chk('9', 'ninguna celda con #REF!, #DIV/0!, #VALUE! ni #NAME? tras recalcular', 
 const nomRes = ReporteGerencias.GERENCIAS.map(g => g[1]);
 const fila = g => 14 + nomRes.indexOf(g), tot = 14 + nomRes.length;
 const R = (c, g) => val('Resumen', c + (g ? fila(g) : tot));
-chk('1', `totales del Resumen: ${esp.vigentes} vigentes, ${esp.completados} completados, ${esp.entrevistas} entrevistas, ${esp.vigentes - esp.completados - esp.entrevistas} pendientes`,
-  igual([R('C'), R('D'), R('E'), R('F')], [esp.vigentes, esp.completados, esp.entrevistas, esp.vigentes - esp.completados - esp.entrevistas]), [R('C'), R('D'), R('E'), R('F')]);
+chk('1', `totales del Resumen: ${esp.vigentes} vigentes, ${esp.completados} completados (${esp.mbc} de ellos por MBC), ${esp.vigentes - esp.completados} pendientes`,
+  igual([R('C'), R('D'), R('E'), R('F')], [esp.vigentes, esp.completados, esp.mbc, esp.vigentes - esp.completados]), [R('C'), R('D'), R('E'), R('F')]);
 chk('1', 'Cadena de Valor 1/1 al 100 % y Marketing 8/8 al 100 %', [R('C', 'Gerencia de Cadena de Valor'), R('D', 'Gerencia de Cadena de Valor'), R('G', 'Gerencia de Cadena de Valor'), R('C', 'Gerencia de Marketing'), R('D', 'Gerencia de Marketing'), R('G', 'Gerencia de Marketing')].every((x, i) => x === [1, 1, 1, 8, 8, 1][i]));
 chk('2', 'Control Interno con el filtro en «Todas las secciones»: 21 vigentes, 12 completados, 9 pendientes, 57,1 %',
   igual(['B5', 'C5', 'D5'].map(a => val('Control Interno', a)), [21, 12, 9]) && Math.abs(val('Control Interno', 'E5') - 12 / 21) < 1e-9);
 // Totales por gerencia contra lo sembrado.
-const malasG = nomRes.filter(g => { const x = esp.porGerencia[g]; return !x || R('C', g) !== x.vigentes || R('D', g) !== x.completados || R('E', g) !== x.entrevistas || R('F', g) !== x.pendientes; });
-chk('1', 'las 18 filas del Resumen coinciden con lo sembrado (vigentes, completados, entrevistas, pendientes)', malasG.length === 0, malasG.join(', '));
+const malasG = nomRes.filter(g => { const x = esp.porGerencia[g]; return !x || R('C', g) !== x.vigentes || R('D', g) !== x.completados || R('E', g) !== x.mbc || R('F', g) !== x.pendientes; });
+chk('1', 'las 18 filas del Resumen coinciden con lo sembrado (vigentes, completados, por MBC, pendientes)', malasG.length === 0, malasG.join(', '));
 // Suma por sección = totales de la hoja; el Resumen no se mueve con el buscador.
 const instantanea = () => JSON.stringify(hf.getSheetValues(id('Resumen')));
 const antes = instantanea(); let malasSec = [];
 rd.worksheets.slice(1, 19).forEach(w => {
   const h = w.name, secciones = []; for (let i = 6; i <= 30; i++) { const v = val(h, 'P' + i); if (v) secciones.push(v); }
-  let c = 0, d = 0, g = 0, vig = 0;
-  secciones.forEach(s => { poner(h, 'H5', s); c += val(h, 'C5'); d += val(h, 'D5'); vig += val(h, 'B5'); if (typeof val(h, 'G5') === 'number') g += val(h, 'G5'); });
+  let c = 0, d = 0, vig = 0;
+  secciones.forEach(s => { poner(h, 'H5', s); c += val(h, 'C5'); d += val(h, 'D5'); vig += val(h, 'B5'); });
   poner(h, 'H5', 'Todas las secciones');
-  if (c !== val(h, 'K5') || d !== val(h, 'L5') || vig !== val(h, 'J5') || g !== val(h, 'M5')) malasSec.push(`${h} (${c}/${d}/${vig}/${g} vs ${val(h, 'K5')}/${val(h, 'L5')}/${val(h, 'J5')}/${val(h, 'M5')})`);
+  if (c !== val(h, 'K5') || d !== val(h, 'L5') || vig !== val(h, 'J5')) malasSec.push(`${h} (${c}/${d}/${vig} vs ${val(h, 'K5')}/${val(h, 'L5')}/${val(h, 'J5')})`);
 });
-chk('3', 'en cada hoja, la suma de vigentes, completados, pendientes y entrevistas de todas sus secciones = los totales de la hoja', malasSec.length === 0, malasSec.join('; '));
+chk('3', 'en cada hoja, la suma de vigentes, completados y pendientes de todas sus secciones = los totales de la hoja', malasSec.length === 0, malasSec.join('; '));
 rd.worksheets.slice(1, 19).forEach(w => { const s = val(w.name, 'P' + (4 + (w.name === 'Servicio' ? 2 : 1))); if (s) poner(w.name, 'H5', s); });
 chk('4', 'cambiar el buscador de las 18 hojas no altera ninguna celda del Resumen', instantanea() === antes);
 rd.worksheets.slice(1, 19).forEach(w => poner(w.name, 'H5', 'Todas las secciones'));
