@@ -1,7 +1,8 @@
 // Datos del «Reporte de avance por gerencia» (v4): una fila por proceso, por usuario y por observación. El libro de Excel lo arma la consola con estos datos.
 // Solo lectura y nunca trae textos de respuestas, PIN, claves ni correos. Reglas en docs/REPORTE-gerencias.md.
 //   · Estado del proceso = estado de cobertura.js (la regla del panel y la consola): respondido → Completado, en_curso → En curso, sin_cobertura → Sin iniciar.
-//     «Llenado por entrevista» = MBC marcó la entrevista como realizada (procesos.entrevista='realizada') y nadie completó el proceso en la herramienta.
+//     «Completado por MBC» = el equipo marcó la entrevista como realizada (procesos.entrevista='realizada', pestaña Entrevistas → «Completar procesos»): también es Completado
+//     (no es validación ni información nueva) y figura MBC como realizador (`por_mbc`). Solo toca este reporte: la cobertura, el panel y la trazabilidad no cambian.
 //   · Los procesos «no vigentes» (solo hay marcas «ya no se hace») y los fuera de alcance no figuran en las tablas.
 //   · Los marcadores «Procesos de la sección … (por relevar)» creados por el consultor se excluyen de todo (tablas, observados y conteos por usuario).
 import { ahora, normal } from './comun.js';
@@ -53,12 +54,14 @@ export async function calcularReporteGerencias(env, camp, bloques) {
   reales.forEach(p => {
     const cb = cobertura(p.id);
     if (cb.estado === 'no_vigente') return;   // nadie lo hace: fuera de vigentes
-    const estado = cb.estado === 'respondido' ? ESTADO_PROCESO.respondido : p.entrevista === 'realizada' ? 'Llenado por entrevista' : ESTADO_PROCESO[cb.estado];
+    // «Completado por MBC»: el equipo marcó la entrevista como realizada. Cuenta como Completado (no como validado ni como información nueva) y figura MBC como realizador.
+    const porMbc = p.entrevista === 'realizada';
+    const estado = cb.estado === 'respondido' || porMbc ? ESTADO_PROCESO.respondido : ESTADO_PROCESO[cb.estado];
     const quienes = unicos(respondieron.get(p.id) || []).map(nom).filter(Boolean);
     const pendientes = estado === 'En curso' ? cobertura.faltantes(p.id) : [];   // solo los «En curso» traen puntos pendientes; en «Sin iniciar» no hay nada que listar
     filas.push({
       id: p.id, codigo: p.codigo, gerencia: p.gerencia, seccion: p.seccion, proceso: p.proceso, subproceso: p.subproceso,
-      fuente: p.fuente, origen: ORIGEN_TXT[p.fuente] || p.fuente, estado, validado: p.validacion === 'validado' ? 1 : 0,
+      fuente: p.fuente, origen: ORIGEN_TXT[p.fuente] || p.fuente, estado, por_mbc: porMbc ? 1 : 0, validado: p.validacion === 'validado' ? 1 : 0,
       respondieron: quienes,
       participan: [...(participan.get(p.id) || [])].map(nom).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es')),
       // Solo los procesos con avance traen sus puntos pendientes; en «Sin iniciar» no hay nada que listar.

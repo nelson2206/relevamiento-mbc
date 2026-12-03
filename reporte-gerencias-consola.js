@@ -83,6 +83,7 @@
 
   // ---------------------------------------------------------------- hoja de una gerencia
   function textoUsuarios(p, pendiente){
+    if (p.por_mbc) return p.respondieron.length ? 'MBC; ' + p.respondieron.join(', ') : 'MBC';   // completado por MBC (entrevista realizada): MBC figura como realizador
     if (p.respondieron.length) return p.respondieron.join(', ');
     // Un proceso puede quedar completo sin respuestas escritas (puntos «no aplica», campos validados de la matriz o confirmaciones): no se deja la celda en blanco.
     if (!pendiente) return p.estado === 'Completado' ? (p.participan.length ? 'Cerrado sin respuestas escritas · ' + p.participan.join(', ') : 'Cerrado sin respuestas escritas (validación de la matriz)') : '';
@@ -126,8 +127,7 @@
   var ESTILO_ESTADO = {
     'Completado': {font: {bold: true, color: {argb: AZUL}}, fill: AZUL_CLARO},
     'En curso': {font: {bold: true, color: {argb: BLANCO}}, fill: NARANJA},
-    'Sin iniciar': {font: {bold: true, color: {argb: TEXTO}}, fill: NARANJA_CLARO},
-    'Llenado por entrevista': {font: {bold: true, color: {argb: BLANCO}}, fill: AZUL_MEDIO}
+    'Sin iniciar': {font: {bold: true, color: {argb: TEXTO}}, fill: NARANJA_CLARO}
   };
   function filaProceso(p, pendiente){
     var v = [p.seccion, p.proceso, p.subproceso, p.estado, textoUsuarios(p, pendiente), p.origen];
@@ -137,9 +137,8 @@
 
   function hojaGerencia(wb, e, corte, usuarios){
     var comp = ordenar(e.procesos.filter(function(p){ return p.estado === 'Completado'; }));
-    var entr = ordenar(e.procesos.filter(function(p){ return p.estado === 'Llenado por entrevista'; }));
     var pend = ordenar(e.procesos.filter(function(p){ return p.estado === 'En curso' || p.estado === 'Sin iniciar'; }), true);
-    var tieneEntr = entr.length > 0;
+    var nMbc = comp.filter(function(p){ return p.por_mbc; }).length;
     var ws = nuevaHoja(wb, e.hoja, comp.length ? AZUL : NARANJA, [1, 6]);
     anchos(ws, [34, 40, 46, 21, 44, 26, 52, 3, 13, 13, 13, 13, 13, 13, 13, 13]);
     ws.getColumn(2).width = 34;
@@ -147,22 +146,16 @@
 
     ws.getCell('B1').value = e.nombre; E.titulo(ws.getCell('B1'));
     ws.getCell('B2').value = TITULO + ' · corte ' + fechaCorte(corte) + '. Procesos completados y pendientes de terminar.'; E.sub(ws.getCell('B2'));
-    if (tieneEntr){ ws.getCell('B3').value = 'Los ' + entr.length + ' procesos llenados por el equipo con entrevistas a usuarios se muestran aparte y no cuentan como completados.'; estilo(ws.getCell('B3'), {font: {italic: true, size: 9, color: {argb: NARANJA}}}); }
+    if (nMbc){ ws.getCell('B3').value = nMbc + ' de los procesos completados figuran como completados por MBC (entrevista realizada): no son validación ni información nueva de un usuario.'; estilo(ws.getCell('B3'), {font: {italic: true, size: 9, color: {argb: NARANJA}}}); }
 
-    // Tablas (completados → entrevistas → pendientes), desde la fila 8.
-    var cab = ['Sección', 'Proceso', 'Subproceso', 'Estado', 'Usuarios con avance', 'Origen del proceso'];
+    // Tablas (completados → pendientes), desde la fila 8.
+    var cab = ['Sección', 'Proceso', 'Subproceso', 'Estado', 'Completado por (usuarios / MBC)', 'Origen del proceso'];
     var tc = tabla(ws, 8, 'PROCESOS COMPLETADOS (' + comp.length + ')', AZUL, cab, comp.map(function(p){ return filaProceso(p, false); }), 7, 'Sin procesos completados todavía');
-    var te = null, siguiente = tc.siguiente;
-    if (tieneEntr){
-      te = tabla(ws, siguiente, 'PROCESOS LLENADOS POR ENTREVISTAS (' + entr.length + ')', AZUL_MEDIO, cab, entr.map(function(p){ return filaProceso(p, false); }), 7, '');
-      siguiente = te.siguiente;
-    }
-    var tp = tabla(ws, siguiente, 'PROCESOS PENDIENTES DE TERMINAR (' + pend.length + ')', NARANJA, ['Sección', 'Proceso', 'Subproceso', 'Estado', 'Usuarios que respondieron / asignados', 'Origen del proceso', 'Puntos por resolver'],
+    var tp = tabla(ws, tc.siguiente, 'PROCESOS PENDIENTES DE TERMINAR (' + pend.length + ')', NARANJA, ['Sección', 'Proceso', 'Subproceso', 'Estado', 'Usuarios que respondieron / asignados', 'Origen del proceso', 'Puntos por resolver'],
       pend.map(function(p){ return filaProceso(p, true); }), 8, 'Sin procesos pendientes');
 
-    // Tarjetas (fila 4 a 6). Solo B5:F5 (y G5 con entrevistas) responden al buscador; J5:N5 guardan los totales sin filtro para el Resumen.
-    var tarjetas = [['B', 'PROCESOS VIGENTES', 'en el inventario'], ['C', 'COMPLETADOS', 'respondidos por usuarios'], ['D', 'PENDIENTES', 'en curso + sin iniciar'], ['E', '% AVANCE', 'completados / vigentes'], ['F', 'USUARIOS CON AVANCE', 'con avance de cargados']];
-    if (tieneEntr) tarjetas.push(['G', 'LLENADOS POR ENTREVISTAS', 'no cuentan como completados']);
+    // Tarjetas (fila 4 a 6). Solo B5:F5 responden al buscador; J5:N5 guardan los totales sin filtro para el Resumen.
+    var tarjetas = [['B', 'PROCESOS VIGENTES', 'en el inventario'], ['C', 'COMPLETADOS', 'por usuarios o por MBC'], ['D', 'PENDIENTES', 'en curso + sin iniciar'], ['E', '% AVANCE', 'completados / vigentes'], ['F', 'USUARIOS CON AVANCE', 'con avance de cargados']];
     tarjetas.forEach(function(t){
       E.cabecera(ws.getCell(t[0] + '4'), AZUL); ws.getCell(t[0] + '4').value = t[1];
       estilo(ws.getCell(t[0] + '5'), {font: {bold: true, size: 20, color: {argb: AZUL}}, align: {horizontal: 'left'}});
@@ -191,17 +184,16 @@
     var cuenta = function(t, est){ return 'COUNTIFS(' + rB(t) + ',' + h5 + ',' + rE(t) + ',"' + est + '")'; };
     ws.getCell('K5').value = {formula: 'COUNTIF(' + rE(tc) + ',"Completado")'};
     ws.getCell('L5').value = {formula: 'COUNTIF(' + rE(tp) + ',"En curso")+COUNTIF(' + rE(tp) + ',"Sin iniciar")'};
-    ws.getCell('M5').value = te ? {formula: 'COUNTIF(' + rE(te) + ',"Llenado por entrevista")'} : 0;
-    ws.getCell('J5').value = {formula: 'K5+L5+M5'};
+    ws.getCell('M5').value = {formula: 'COUNTIF(' + rango('', 'F', tc) + ',"MBC")+COUNTIF(' + rango('', 'F', tc) + ',"MBC;*")'};   // de los completados, los que completó MBC (ya están dentro de K5)
+    ws.getCell('J5').value = {formula: 'K5+L5'};
     ws.getCell('N5').value = {formula: 'COUNTIFS(' + uB + ',"' + gerEsc + '",' + uE + ',"Con avance")&" de "&COUNTIF(' + uB + ',"' + gerEsc + '")'};
     ws.getCell('C5').value = {formula: 'IF($H$5="' + TODAS + '",K5,' + cuenta(tc, 'Completado') + ')'};
     ws.getCell('D5').value = {formula: 'IF($H$5="' + TODAS + '",L5,' + cuenta(tp, 'En curso') + '+' + cuenta(tp, 'Sin iniciar') + ')'};
-    ws.getCell('B5').value = {formula: tieneEntr ? 'C5+D5+G5' : 'C5+D5'};
+    ws.getCell('B5').value = {formula: 'C5+D5'};
     ws.getCell('E5').value = {formula: 'IF(B5=0,"",C5/B5)'};
     ws.getCell('F5').value = {formula: 'IF($H$5="' + TODAS + '",N5,COUNTIFS(' + uB + ',"' + gerEsc + '",' + uC + ',' + h5 + ',' + uE + ',"Con avance")&" de "&COUNTIFS(' + uB + ',"' + gerEsc + '",' + uC + ',' + h5 + '))'};
-    if (tieneEntr) ws.getCell('G5').value = {formula: 'IF($H$5="' + TODAS + '",M5,' + cuenta(te, 'Llenado por entrevista') + ')'};
-    ['J4', 'K4', 'L4', 'M4', 'N4'].forEach(function(a, i){ ws.getCell(a).value = ['Vigentes', 'Completados', 'Pendientes', 'Entrevistas', 'Usuarios con avance'][i] + ' (sin filtro)'; });
-    return {hoja: e.hoja, nombre: e.nombre, comp: tc, entr: te, pend: tp, nComp: comp.length, nEntr: entr.length, nPend: pend.length};
+    ['J4', 'K4', 'L4', 'M4', 'N4'].forEach(function(a, i){ ws.getCell(a).value = ['Vigentes', 'Completados', 'Pendientes', 'Completados por MBC (incluidos)', 'Usuarios con avance'][i] + ' (sin filtro)'; });
+    return {hoja: e.hoja, nombre: e.nombre, comp: tc, entr: null, pend: tp, nComp: comp.length, nMbc: nMbc, nPend: pend.length};
   }
 
   // ---------------------------------------------------------------- Usuarios
@@ -252,8 +244,8 @@
 
     var ini = 14, fin = ini + hojas.length - 1, total = fin + 1, rd = function(c){ return '$' + c + '$' + ini + ':$' + c + '$' + fin; };
     // Tarjetas (B6:J8): cada una ocupa dos columnas.
-    [['B', 'GERENCIAS CON AVANCE', 'COUNTIF(' + rd('D') + ',">0")', {formula: '"de "&COUNTIF(' + rd('C') + ',">0")&" con procesos vigentes"'}], ['D', 'PROCESOS COMPLETADOS (USUARIOS)', 'SUM(' + rd('D') + ')', 'respondidos por usuarios'],
-     ['F', 'LLENADOS POR ENTREVISTAS', 'SUM(' + rd('E') + ')', 'no son completados'], ['H', 'USUARIOS CON AVANCE', 'SUM(' + rd('I') + ')', 'listos para reunión'],
+    [['B', 'GERENCIAS CON AVANCE', 'COUNTIF(' + rd('D') + ',">0")', {formula: '"de "&COUNTIF(' + rd('C') + ',">0")&" con procesos vigentes"'}], ['D', 'PROCESOS COMPLETADOS', 'SUM(' + rd('D') + ')', 'por usuarios o por MBC'],
+     ['F', 'COMPLETADOS POR MBC', 'SUM(' + rd('E') + ')', 'incluidos en completados'], ['H', 'USUARIOS CON AVANCE', 'SUM(' + rd('I') + ')', 'listos para reunión'],
      ['J', 'USUARIOS SIN AVANCE', 'SUM(' + rd('H') + ')-SUM(' + rd('I') + ')', 'por activar']].forEach(function(t, i){
       var c0 = t[0], c1 = col(c0.charCodeAt(0) - 64 + 1);
       E.cabecera(ws.getCell(c0 + '6'), AZUL); E.cabecera(ws.getCell(c1 + '6'), AZUL); ws.getCell(c0 + '6').value = t[1];
@@ -262,28 +254,27 @@
     });
     ws.getRow(6).height = 30; ws.getRow(7).height = 32;
     // Parámetros editables.
-    [['9', '% de avance mínimo para agendar validación', 0.5, '0%'], ['10', 'Pendientes máximos para agendar (menos de)', 10, '0'], ['11', '¿Contar procesos llenados por entrevistas para agendar? (SÍ / NO)', 'NO', undefined]].forEach(function(p){
+    [['9', '% de avance mínimo para agendar validación', 0.5, '0%'], ['10', 'Pendientes máximos para agendar (menos de)', 10, '0']].forEach(function(p){
       estilo(ws.getCell('B' + p[0]), {font: {bold: true}}); ws.getCell('B' + p[0]).value = p[1];
       estilo(ws.getCell('C' + p[0]), {font: {bold: true, color: {argb: AZUL}}, fill: NARANJA_CLARO, align: {horizontal: 'center'}, fmt: p[3]}); ws.getCell('C' + p[0]).value = p[2];
     });
     ws.getCell('D9').value = 'Se agenda si cumple cualquiera de los dos criterios (Transversal solo aplica el de %). Celdas editables.'; estilo(ws.getCell('D9'), {font: {size: 9, color: {argb: AZUL_MEDIO}}});
-    ws.getCell('C11').dataValidation = {type: 'list', allowBlank: false, formulae: ['"SÍ,NO"']};
 
     // Tabla de gerencias.
     [['K12', 'M12', 'Inventario anterior'], ['N12', 'P12', 'Asignados por los usuarios en la encuesta']].forEach(function(g){ ws.mergeCells(g[0] + ':' + g[1]); E.cabecera(ws.getCell(g[0]), AZUL); ws.getCell(g[0]).alignment = {horizontal: 'center', vertical: 'middle', wrapText: true}; ws.getCell(g[0]).value = g[2]; });
     E.cabecera(ws.getCell('Q12'), AZUL); ws.getCell('Q12').value = 'Consultor';
-    ['Gerencia (clic para abrir su hoja)', 'Procesos vigentes', 'Procesos completados (usuarios)', 'Llenados por entrevistas', 'Procesos pendientes', '% avance (completados)', 'Usuarios cargados', 'Usuarios con avance', 'Estado',
+    ['Gerencia (clic para abrir su hoja)', 'Procesos vigentes', 'Procesos completados', 'De ellos, por MBC', 'Procesos pendientes', '% avance (completados)', 'Usuarios cargados', 'Usuarios con avance', 'Estado',
      'Vigentes', 'Completados', '% avance', 'Vigentes*', 'Completados*', '% avance*', 'Agregados por el consultor (vigentes)'].forEach(function(h, i){ ws.getCell(13, i + 2).value = h; E.cabecera(ws.getCell(13, i + 2)); });
     ws.getRow(13).height = 45;
     var uB = 'Usuarios!$B$5:$B$' + uf, uE = 'Usuarios!$E$5:$E$' + uf;
     hojas.forEach(function(h, i){
-      var r = ini + i, hs = q(h.hoja), tablas = [h.comp, h.entr, h.pend].filter(Boolean);
+      var r = ini + i, hs = q(h.hoja), tablas = [h.comp, h.pend];
       var suma = function(texto){ return tablas.map(function(t){ return 'COUNTIF(' + rango(h.hoja, 'G', t) + ',"' + texto + '")'; }).join('+'); };
       var asign = function(ts){ return ts.map(function(t){ return 'COUNTIF(' + rango(h.hoja, 'Q', t) + ',1)'; }).join('+'); };
       var f = [
         {formula: hs + '!J5'}, {formula: hs + '!K5'}, {formula: hs + '!M5'}, {formula: hs + '!L5'}, {formula: 'IF(C' + r + '=0,"",D' + r + '/C' + r + ')'},
         {formula: 'COUNTIF(' + uB + ',B' + r + ')'}, {formula: 'COUNTIFS(' + uB + ',B' + r + ',' + uE + ',"Con avance")'},
-        {formula: 'IF(D' + r + '=0,IF(H' + r + '=0,"● Sin usuarios cargados","● Sin avance"),IF(OR((D' + r + '+IF($C$11="SÍ",E' + r + ',0))/C' + r + '>=$C$9,AND(B' + r + '<>"Transversal",F' + r + '<$C$10)),"▲ Listo para agendar validación","● Pendiente de llenado"))'},
+        {formula: 'IF(D' + r + '=0,IF(H' + r + '=0,"● Sin usuarios cargados","● Sin avance"),IF(OR(D' + r + '/C' + r + '>=$C$9,AND(B' + r + '<>"Transversal",F' + r + '<$C$10)),"▲ Listo para agendar validación","● Pendiente de llenado"))'},
         {formula: suma('Inventario anterior')}, {formula: 'COUNTIF(' + rango(h.hoja, 'G', h.comp) + ',"Inventario anterior")'}, {formula: 'IF(K' + r + '=0,"",L' + r + '/K' + r + ')'},
         {formula: asign(tablas)}, {formula: asign([h.comp])}, {formula: 'IF(N' + r + '=0,"",O' + r + '/N' + r + ')'}, {formula: suma('Agregado por el consultor')}
       ];
@@ -299,7 +290,7 @@
     });
     for (var c = 2; c <= 17; c++) estilo(ws.getCell(total, c), {font: {bold: true, color: {argb: BLANCO}}, fill: AZUL, fmt: (c === 7 || c === 13 || c === 16) ? '0.0%' : undefined});
     var n = total + 2;
-    ws.getCell('B' + n).value = 'Notas: Completados = procesos respondidos por usuarios en la herramienta (igual a la Trazabilidad). Llenados por entrevistas = procesos que el equipo llenó con entrevistas; no cuentan como completados ni como pendientes. Pendientes = en curso + sin iniciar. Los procesos «(por relevar)» no se cuentan.';
+    ws.getCell('B' + n).value = 'Notas: Completados = procesos respondidos por usuarios en la herramienta (igual a la Trazabilidad) más los que MBC marcó como completados por entrevista (columna «De ellos, por MBC»; no son validación ni información nueva). Pendientes = en curso + sin iniciar. Los procesos «(por relevar)» no se cuentan.';
     ws.getCell('B' + (n + 1)).value = '* «Asignados por los usuarios» = procesos que un usuario agregó en la encuesta o eligió como «participo». Un proceso del inventario anterior que un usuario eligió cuenta en ambos grupos; por eso Inventario anterior + Asignados no suma los vigentes. El cuadre es: Inventario anterior + Agregados en la encuesta + Agregados por el consultor = Vigentes.';
     [n, n + 1].forEach(function(x){ estilo(ws.getCell('B' + x), {font: {size: 9, color: {argb: AZUL_MEDIO}}}); });
     var l = ws.getCell('B' + (n + 2)); l.value = {text: 'Ver procesos observados →', hyperlink: "#'Procesos observados'!B1"};
@@ -315,22 +306,22 @@
     ws.getCell('B1').value = 'Cruce y notas metodológicas'; E.titulo(ws.getCell('B1'));
     E.cabecera(ws.getCell('B4')); E.cabecera(ws.getCell('C4')); ws.getCell('B4').value = 'Tema'; ws.getCell('C4').value = 'Detalle';
     var n = function(estado){ return datos.procesos.filter(function(p){ return p.estado === estado; }).length; };
-    var vig = datos.procesos.length, comp = n('Completado'), ent = n('Llenado por entrevista'), pend = n('En curso') + n('Sin iniciar');
+    var vig = datos.procesos.length, comp = n('Completado'), mbc = datos.procesos.filter(function(p){ return p.por_mbc; }).length, pend = n('En curso') + n('Sin iniciar');
     var pct = vig ? (Math.round(comp / vig * 1000) / 10).toString().replace('.', ',') + ' %' : 's/d';
     var sinHoja = rep.sinHoja.length ? 'Gerencias con personas cargadas pero sin procesos vigentes, por lo que no tienen hoja: ' + rep.sinHoja.join('; ') + '.' : 'Todas las gerencias con personas cargadas tienen hoja.';
     var extras = rep.entradas.filter(function(e){ return e.extra; }).map(function(e){ return e.nombre; });
     var filas = [
       ['Fuentes', 'Estado de cobertura de cada proceso, respuestas, revisiones y selección de procesos de la herramienta, con corte ' + fechaCorte(corte) + '. Todo se calcula al momento de generar el reporte.'],
-      ['Procesos completados', comp + ' de ' + vig + ' vigentes (' + pct + '): procesos cuyo checklist respondieron los usuarios en la herramienta (cobertura «Respondido»). Se muestran todas las personas que respondieron, incluso quien cubrió solo algunas preguntas. Un proceso completado por usuarios cuenta como completado aunque MBC también lo haya marcado como entrevista.'],
-      ['Procesos llenados por entrevistas', ent + ' procesos que MBC marcó manualmente como entrevista realizada y que ningún usuario completó en la herramienta. Se muestran aparte; no cuentan como completados ni como pendientes. [A VALIDAR] la lista contra la que maneja el equipo.'],
-      ['Pendientes de terminar', 'Vigentes − completados − llenados por entrevistas = ' + pend + ' (' + n('En curso') + ' «En curso» y ' + n('Sin iniciar') + ' «Sin iniciar»). En cada hoja, vigentes = completados + pendientes (+ entrevistas).'],
-      ['Criterio «Listo para agendar»', 'Gerencia con al menos 1 proceso completado por usuarios que cumpla cualquiera: % de avance ≥ el mínimo o menos pendientes que el máximo (Transversal solo aplica el de %). Los umbrales son editables en C9 y C10 del Resumen. C11 define si los procesos llenados por entrevistas se suman al % para agendar.'],
-      ['Usuarios del proceso', 'En completados: todas las personas que respondieron; si el proceso se cerró sin respuestas escritas (puntos «no aplica», campos validados de la matriz o confirmaciones) dice «Cerrado sin respuestas escritas». En pendientes: quienes ya respondieron; si nadie respondió, «Asignado a» seguido de quienes eligieron el proceso como «participo»; si no hay ninguno, «Sin responsable registrado».'],
+      ['Procesos completados', comp + ' de ' + vig + ' vigentes (' + pct + '): procesos que los usuarios respondieron en la herramienta (cobertura «Respondido») más los que MBC marcó como completados por entrevista. Se muestran todas las personas que respondieron, incluso quien cubrió solo algunas preguntas.'],
+      ['Completados por MBC', mbc + ' de los completados figuran con «MBC» como realizador: el equipo los marcó como completados por entrevista (pestaña Entrevistas → «Completar procesos»). No significa que estén validados ni que se haya cargado información nueva; no cambian la Trazabilidad, el panel del cliente ni las cifras por usuario. Si además respondieron usuarios, aparecen «MBC» y sus nombres. [A VALIDAR] la lista contra la que maneja el equipo.'],
+      ['Pendientes de terminar', 'Vigentes − completados = ' + pend + ' (' + n('En curso') + ' «En curso» y ' + n('Sin iniciar') + ' «Sin iniciar»). En cada hoja, vigentes = completados + pendientes.'],
+      ['Criterio «Listo para agendar»', 'Gerencia con al menos 1 proceso completado que cumpla cualquiera: % de avance ≥ el mínimo o menos pendientes que el máximo (Transversal solo aplica el de %). Los umbrales son editables en C9 y C10 del Resumen. Los completados por MBC cuentan como completados.'],
+      ['Usuarios del proceso', 'En completados: «MBC» si lo marcó el equipo, seguido de todas las personas que respondieron; si el proceso se cerró sin respuestas escritas (puntos «no aplica», campos validados de la matriz o confirmaciones) dice «Cerrado sin respuestas escritas». En pendientes: quienes ya respondieron; si nadie respondió, «Asignado a» seguido de quienes eligieron el proceso como «participo»; si no hay ninguno, «Sin responsable registrado».'],
       ['Usuarios con avance', 'Usuarios con al menos 1 proceso terminado por sí mismos. La hoja Usuarios muestra a todas las personas cargadas (' + datos.usuarios.length + '); el Resumen solo cuenta las de las gerencias con hoja.'],
       ['Gerencias fuera de la lista', sinHoja + (extras.length ? ' Gerencias con procesos que no estaban en la lista de 18 y recibieron hoja propia al final: ' + extras.join('; ') + '.' : '')],
       ['Procesos «por relevar» excluidos', 'Se excluyeron ' + datos.excluidos.por_relevar + ' procesos marcador «Procesos de la sección … (por relevar)» creados por el consultor (' + datos.excluidos.por_relevar_completados + ' completados y ' + (datos.excluidos.por_relevar - datos.excluidos.por_relevar_completados) + ' sin completar). No cuentan en vigentes, completados, pendientes, observados ni en los conteos por usuario. La Trazabilidad oficial sí los incluye, por eso sus vigentes son más.'],
       ['Buscador de sección', 'En cada hoja de gerencia, la celda H5 filtra solo las tarjetas de avance; las tablas no se ocultan y el Resumen siempre muestra los totales sin filtro. La lista de secciones está en las columnas ocultas de la hoja (P en adelante). Las secciones de los procesos no siempre tienen usuarios cargados: ahí «Usuarios con avance» muestra «0 de 0».'],
-      ['Inventario anterior vs asignados', 'Resumen K:Q. «Asignados» = procesos agregados en la encuesta + procesos que al menos un usuario eligió como «participo» (columna oculta Q de cada hoja). Un proceso del inventario anterior elegido por un usuario cuenta en ambos grupos. Cuadre: Inventario anterior + Agregados en la encuesta + Agregados por el consultor = Vigentes. El % de asignados cuenta como completado el proceso respondido por cualquier persona. [A VALIDAR]'],
+      ['Inventario anterior vs asignados', 'Resumen K:Q. «Asignados» = procesos agregados en la encuesta + procesos que al menos un usuario eligió como «participo» (columna oculta Q de cada hoja). Un proceso del inventario anterior elegido por un usuario cuenta en ambos grupos. Cuadre: Inventario anterior + Agregados en la encuesta + Agregados por el consultor = Vigentes. El % de asignados cuenta como completado el proceso respondido por cualquier persona o completado por MBC. [A VALIDAR]'],
       ['Puntos por resolver', 'Columna H de los pendientes. Solo se llena en procesos «En curso»; en «Sin iniciar» queda vacía. Muestra los códigos P<pregunta>.<punto> de lo que ninguna persona ha cubierto todavía (un punto «no aplica» cuenta como resuelto). Leyenda: ' +
         datos.leyenda_puntos.map(function(x){ return x.codigo + ' = ' + x.etiqueta; }).join(' · ')],
       ['Procesos observados', 'Hoja con los procesos marcados «Ya no se hace» o «Existe, pero no participo» (' + datos.observados.length + ' filas). Es informativa: no modifica ninguna cifra. Los «Existe, pero no participo» siguen vigentes; un «Ya no se hace» sale de vigentes solo si nadie más dice que lo hace.'],

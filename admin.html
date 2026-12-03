@@ -1640,6 +1640,7 @@
     if (EN.camp !== C.campana.id){ EN.camp = C.campana.id; EN.sel = {}; EN.abiertas = {}; cont.innerHTML = ''; }
     if (!cont.innerHTML){
       cont.innerHTML = '<div id="enResumen"></div>' +
+        '<div class="row" style="margin-top:14px"><button class="btn btn-ghost" id="enCompletar" type="button" title="Busca procesos y márcalos como completados por MBC mediante entrevista (no los valida ni sube información)">Completar procesos</button><span class="muted" id="enCompMsg" role="status"></span></div>' +
         '<div class="filtros filtros-en" style="margin-top:18px"><div><label for="enTexto">Buscar</label><input type="search" id="enTexto" placeholder="Código, proceso, subproceso o entrevistado…"></div>' +
         '<div><label for="enGer">Gerencia</label><select id="enGer"></select></div>' +
         '<div><label for="enEst">Estado de la entrevista</label><select id="enEst"><option value="">Todos</option><option value="pend">Pendiente</option><option value="agendada">Agendada</option><option value="realizada">Realizada</option></select></div></div>' +
@@ -1749,6 +1750,57 @@
     if (quien !== undefined) cuerpo.entrevistado = quien;
     return api('/a/entrevista', cuerpo).then(function(j){ j.procesos.forEach(aplicarProceso); return j; });
   }
+  // ---- «Completar procesos»: MBC marca varios procesos como completados por entrevista (= entrevista «Realizada»). No valida ni sube información;
+  // solo el reporte por gerencia lo cuenta como Completado, con MBC como realizador. La cobertura, el panel del cliente y la trazabilidad no cambian.
+  var COMP_MAX = 100;   // filas que se pintan a la vez en la ventana
+  var esMarcadorRelevar = function(p){ return p.fuente === 'consultor' && [p.proceso, p.subproceso].some(function(t){ return /^procesos de la seccion\b.*\(por relevar\)\s*$/.test(sinTildes(t)); }); };
+  function completarProcesos(){
+    var d = modalBase(), cambios = {}, lista = enBase().filter(function(p){ return !esMarcadorRelevar(p); }).sort(porCodigo);
+    var actual = function(p){ return enEst(p) === 'realizada'; };
+    var marcado = function(p){ return Object.prototype.hasOwnProperty.call(cambios, p.id) ? cambios[p.id] : actual(p); };
+    var fin = function(){ d.onclick = null; d.onchange = null; d.oninput = null; d.oncancel = null; if (d.open) d.close(); };
+    d.innerHTML = '<div style="padding:18px 20px"><h2 id="cmConfT" style="font-size:17px">Completar procesos</h2>' +
+      '<p class="muted" style="margin:6px 0 10px">Marca los procesos que se respondieron por entrevista. Quedan como <b>completados por MBC</b> en el reporte por gerencia; no se validan ni se carga información nueva, y no cambian las estadísticas de los usuarios.</p>' +
+      '<label for="cpTexto">Buscar proceso</label><input type="search" id="cpTexto" autocomplete="off" placeholder="Código, gerencia, sección, proceso o subproceso…">' +
+      '<div id="cpLista" style="margin-top:10px;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px"></div>' +
+      '<p class="muted" id="cpInfo" role="status" style="margin:8px 0 0"></p>' +
+      '<div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-r="no">Cancelar</button><button type="button" class="btn btn-navy" data-r="si" id="cpGuardar" disabled>Guardar</button></div></div>';
+    var pintar = function(){
+      var t = sinTildes($('#cpTexto', d).value), hallados = lista.filter(function(p){ return !t || sinTildes([p.codigo, p.gerencia, p.seccion, p.macroproceso, p.proceso, p.subproceso].join(' ')).indexOf(t) >= 0; });
+      $('#cpLista', d).innerHTML = hallados.slice(0, COMP_MAX).map(function(p){
+        var nota = cobertura(p.id).estado === 'respondido' ? ' <span class="muted">· ya completado por usuarios</span>' : '';
+        return '<label class="chk" style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer"><input type="checkbox" data-id="' + esc(p.id) + '"' + (marcado(p) ? ' checked' : '') + ' style="margin-top:3px">' +
+          '<span><b>' + esc((p.codigo ? p.codigo + ' · ' : '') + nombreProc(p)) + '</b>' + nota + '<br><span class="muted">' + esc(p.gerencia + ' › ' + p.seccion) + '</span></span></label>';
+      }).join('') || '<p class="muted" style="padding:12px">No hay procesos con ese texto.</p>';
+      var n = Object.keys(cambios).filter(function(id){ var p = lista.filter(function(x){ return x.id === id; })[0]; return p && cambios[id] !== actual(p); }).length;
+      $('#cpInfo', d).textContent = (hallados.length > COMP_MAX ? 'Mostrando ' + COMP_MAX + ' de ' + hallados.length + ' coincidencias: afina la búsqueda. ' : hallados.length + ' coincidencias. ') + (n ? n + ' cambio(s) sin guardar. Desmarcar quita la marca de «Realizada» (y su fecha y entrevistado).' : 'Sin cambios.');
+      $('#cpGuardar', d).disabled = !n;
+      $('#cpGuardar', d).textContent = n ? 'Guardar ' + n + ' cambio(s)' : 'Guardar';
+    };
+    d.oninput = function(e){ if (e.target.id === 'cpTexto') pintar(); };
+    d.onchange = function(e){
+      var c = e.target; if (!c.dataset || !c.dataset.id) return;
+      var p = lista.filter(function(x){ return x.id === c.dataset.id; })[0];
+      if (c.checked === actual(p)) delete cambios[p.id]; else cambios[p.id] = c.checked;
+      pintar();
+    };
+    d.oncancel = function(e){ e.preventDefault(); fin(); };
+    d.onclick = function(e){
+      var b = e.target.closest && e.target.closest('[data-r]'); if (!b) return;
+      if (b.dataset.r === 'no'){ fin(); return; }
+      var marcar = [], quitar = [];
+      lista.forEach(function(p){ if (Object.prototype.hasOwnProperty.call(cambios, p.id) && cambios[p.id] !== actual(p)) (cambios[p.id] ? marcar : quitar).push(p.id); });
+      var lotes = [];
+      [[marcar, 'realizada', hoyLima()], [quitar, '', '']].forEach(function(g){ for (var i = 0; i < g[0].length; i += 400) lotes.push({ids: g[0].slice(i, i + 400), estado: g[1], fecha: g[2]}); });
+      b.disabled = true; b.textContent = 'Guardando…';
+      var hechos = 0;
+      lotes.reduce(function(pr, l){ return pr.then(function(){ return guardarEntrevista(l.ids, l.estado, l.fecha).then(function(){ hechos += l.ids.length; }); }); }, Promise.resolve())
+        .then(function(){ fin(); $('#enCompMsg').textContent = 'Listo: ' + marcar.length + ' marcados como completados por MBC' + (quitar.length ? ' y ' + quitar.length + ' desmarcados' : '') + '.'; pintarEntrResumen(); pintarEntrLista(); })
+        .catch(function(err){ b.disabled = false; $('#cpInfo', d).textContent = 'Se guardaron ' + hechos + ' de ' + (marcar.length + quitar.length) + ' antes de un error: ' + err.message + '. Cierra y vuelve a abrir para ver el estado real.'; });
+    };
+    d.showModal(); pintar(); $('#cpTexto', d).focus();
+  }
+  $('#tEntrevistas').addEventListener('click', function(e){ if (e.target.closest && e.target.closest('#enCompletar')) completarProcesos(); });
   $('#tEntrevistas').addEventListener('toggle', function(e){
     var d = e.target; if (d.dataset && d.dataset.k) EN.abiertas[d.dataset.k] = d.open;
   }, true);

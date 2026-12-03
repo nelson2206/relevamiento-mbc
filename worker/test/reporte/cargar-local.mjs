@@ -20,4 +20,4 @@ const wrangler = args => {
 };
 wrangler(['--file=schema.sql']);
 wrangler([`--file=${archivo}`]);
-console.log(`Listo: campaña «Demo reporte por gerencia» (id ${CAMPANA}) en la base local: ${esperado.vigentes} procesos vigentes, ${esperado.usuarios} personas.\n  Clave del cliente: ${CLAVE_CLIENTE}\n  Resultado esperado del reporte: ${esperado.vigentes} vigentes · ${esperado.completados} completados · ${esperado.entrevistas} entrevistas · ${esperado.vigentes - esperado.completados - esperado.entrevistas} pendientes`);
+console.log(`Listo: campaña «Demo reporte por gerencia» (id ${CAMPANA}) en la base local: ${esperado.vigentes} procesos vigentes, ${esperado.usuarios} personas.\n  Clave del cliente: ${CLAVE_CLIENTE}\n  Resultado esperado del reporte: ${esperado.vigentes} vigentes · ${esperado.completados} completados (${esperado.mbc} por MBC) · ${esperado.vigentes - esperado.completados} pendientes`);
