@@ -1,6 +1,6 @@
 // Campaña FICTICIA para probar el reporte por gerencia: reproduce las cifras de control de la HU (corte del v3) con datos inventados.
-//   370 vigentes · 143 completados · 23 entrevistas · 204 pendientes (14 en curso + 190 sin iniciar) · 11 marcadores «por relevar» fuera de las cifras
-//   origen: inventario 285 (80 completados) · encuesta 65 (61) · consultor 20 (2) · 18 gerencias · 55 personas (una en «BD DMS Proyect», sin hoja)
+//   374 vigentes · 147 completados + 23 entrevistas = 170 · 204 pendientes (14 en curso + 190 sin iniciar) · 11 marcadores «por relevar»: 4 llenados (cuentan) y 7 sin llenar (fuera)
+//   origen: inventario 285 (80 completados) · encuesta 65 (61) · consultor 24 (6) · 18 gerencias · 55 personas (una en «BD DMS Proyect», sin hoja)
 // Es determinista: el mismo resultado en cada corrida. Devuelve las sentencias SQL y lo que se espera del reporte (calculado aquí, no leído del reporte).
 export const CAMPANA = 'demo-reporte-gerencias', CLAVE_CLIENTE = 'DemoReporte2026';
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";
@@ -54,7 +54,7 @@ export function construirSemilla() {
       procesos.push({ id: `${C}-p${String(++np).padStart(3, '0')}`, gerencia: g, seccion: dueno.seccion, nombre: `Proceso ${np}`, sub: k % 3 ? `Subproceso ${np}` : '', fuente, estado, dueno, orden: k });
     }
   });
-  const esp = { vigentes: 0, completados: 0, mbc: 0, entrevistas: 0, enCurso: 0, sinIniciar: 0, origen: { inventario: { vig: 0, comp: 0 }, nuevo: { vig: 0, comp: 0 }, consultor: { vig: 0, comp: 0 } }, porGerencia: {} };
+  const esp = { vigentes: 0, completados: 0, mbc: 0, entrevistas: 0, enCurso: 0, sinIniciar: 0, origen: { inventario: { vig: 0, comp: 0 }, nuevo: { vig: 0, comp: 0 }, consultor: { vig: 0, comp: 0 } }, porGerencia: {}, marcadoresLlenados: [] };
   // «Completado por MBC» = entrevista realizada: los 23 de Logística (estado E) y el completado por usuarios que además tiene la marca (índice 3). Todos cuentan como Completado.
   procesos.forEach((p, i) => {
     esp.vigentes++; esp.origen[p.fuente].vig++;
@@ -96,11 +96,17 @@ export function construirSemilla() {
     proc(p); rev(deGer(g)[1].id, p.id, 'no_existe'); extras.push(p);
   }
   for (let k = 0; k < 4; k++) { const g = GERENCIAS[k][0], d = deGer(g)[0]; proc({ id: `${C}-f${k + 1}`, gerencia: g, seccion: d.seccion, nombre: `Proceso fuera de alcance ${k + 1}`, sub: '', fuente: 'inventario', dueno: d, orden: 850 + k }, { fuera: true }); }
-  // Marcadores «(por relevar)»: 11 del consultor (4 completados, 7 sin iniciar); uno con una marca «ya no se hace». No entran en ninguna cifra.
+  // Marcadores «(por relevar)»: 11 del consultor. Los 4 que los usuarios completaron SÍ cuentan (vigentes, completados, origen consultor y avance de su responsable);
+  // los 7 sin llenar (solo confirmados por una persona; uno con una marca «ya no se hace») quedan fuera de todas las cifras.
   for (let k = 0; k < 11; k++) {
     const g = GERENCIAS[k][0], d = deGer(g)[0], p = { id: `${C}-r${k + 1}`, gerencia: g, seccion: d.seccion, nombre: `Procesos de la sección ${d.seccion.replace('Sección ', '')} (por relevar)`, sub: '', fuente: 'consultor', dueno: d, orden: 700 + k };
     proc(p);
-    if (k < 4) Object.entries(PUNTOS).forEach(([b, ids]) => resp(d.id, p.id, b, ids, 4));
+    if (k < 4) {
+      Object.entries(PUNTOS).forEach(([b, ids]) => resp(d.id, p.id, b, ids, 4));
+      d.completados++; d.totales.add(p.id);
+      esp.vigentes++; esp.completados++; esp.origen.consultor.vig++; esp.origen.consultor.comp++; esp.marcadoresLlenados.push(p);
+      const pg = esp.porGerencia[g]; pg.vigentes++; pg.completados++;
+    }
     rev(d.id, p.id, 'vigente');   // la persona lo eligió: no debe contar como pendiente suyo
     if (k === 6) rev(deGer(g)[1].id, p.id, 'no_existe');
   }
@@ -112,11 +118,12 @@ export function construirSemilla() {
   esp.usuarios = personas.length;
   esp.usuariosEnGerencias = personas.filter(p => p.gerencia !== 'BD DMS Proyect').length;
   esp.usuariosConAvance = personas.filter(p => p.completados > 0).length;
-  esp.porRelevar = { total: 11, completados: 4 };
+  esp.porRelevar = { total: 11, incluidos: 4, excluidos: 7 };
   esp.observados = { 'Ya no se hace': dobles.length + extras.length, 'Existe, pero no participo': 5 };
   // «Asignados por los usuarios» = agregados en la encuesta + todo proceso con una revisión «vigente» de alguien (completados, en curso y los sin iniciar que alguien eligió).
+  // Los 4 marcadores llenados también los eligió su responsable («vigente»): cuentan como asignados y completados.
   const asignados = procesos.filter(p => p.fuente === 'nuevo' || p.participo);
-  esp.asignados = { vigentes: asignados.length, completados: asignados.filter(p => p.estado === 'C').length };
+  esp.asignados = { vigentes: asignados.length + esp.marcadoresLlenados.length, completados: asignados.filter(p => p.estado === 'C').length + esp.marcadoresLlenados.length };
   esp.pendientesPorUsuario = Object.fromEntries(personas.map(p => [p.nombre, { completados: p.completados, total: p.totales.size }]));
   return { sql, esperado: esp, personas, procesos };
 }

@@ -36,7 +36,7 @@ test('Estado de cada proceso, origen y exclusiones: los «por relevar», los fue
   assert.deepEqual(r.procesos.map(p => [p.id, p.estado]), [['p0', 'Completado'], ['p1', 'En curso'], ['p2', 'Sin iniciar'], ['p4', 'Completado'], ['p6', 'Sin iniciar']]);
   assert.equal(por(r, 'p3'), undefined, 'el marcador «por relevar» no figura');
   assert.equal(por(r, 'p5'), undefined, 'p5 solo tiene «ya no se hace»: no es vigente');
-  assert.deepEqual(r.excluidos, { por_relevar: 1, por_relevar_completados: 0 });
+  assert.deepEqual(r.excluidos, { por_relevar: 1, por_relevar_completados: 0, incluidos_por_relevar: 0, incluidos_por_relevar_completados: 0 });
   assert.equal(por(r, 'p0').origen, 'Inventario anterior'); assert.equal(por(r, 'p6').origen, 'Agregado en la encuesta');
 });
 
@@ -63,7 +63,7 @@ test('Observados: «ya no se hace» aunque el proceso ya no sea vigente, y «exi
     ['Proceso que ya no existe', 'Ya no se hace', ['Beto Rojas', 'Carla Díaz']]]);
 });
 
-test('Usuarios: los marcadores «por relevar» no cuentan ni como seleccionados ni como pendientes', async () => {
+test('Usuarios: los marcadores «por relevar» SIN llenar no cuentan ni como seleccionados ni como pendientes', async () => {
   const r = await calcularReporteGerencias((await escenario()).env, camp, BLOQUES);
   const beto = r.usuarios.find(u => u.usuario === 'Beto Rojas');
   // Beto confirmó p0, p1 y el marcador p3, y el equipo le asignó p2: cuentan p0, p1 y p2 (1 completado, 2 pendientes); el marcador p3 no.
@@ -143,4 +143,72 @@ test('Sin caché: la respuesta del reporte lleva cache-control: no-store y las d
   assert.equal(r.cabeceras.get('vary'), 'Origin', 'se conservan las cabeceras CORS');
   const otra = await e.admin('GET', '/a/health');
   assert.equal(otra.cabeceras.get('cache-control'), null, 'el cambio se limita a esta ruta');
+});
+
+// ---- Tarea 2 · marcadores «(por relevar)» llenados por usuarios sí cuentan; sin llenar siguen fuera.
+// «Llenado» = cobertura en_curso o respondido (regla de cobertura.js). En el escenario p3 es un marcador que Beto solo «confirmó» (sin respuestas): no está llenado.
+test('Marcador «por relevar» sin llenar: sigue excluido aunque alguien lo haya confirmado (y aunque tenga la marca de entrevista)', async () => {
+  const e = await escenario(); marcar(e.db, 'p3', 'realizada');
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  assert.equal(por(r, 'p3'), undefined);
+  assert.deepEqual(r.excluidos, { por_relevar: 1, por_relevar_completados: 0, incluidos_por_relevar: 0, incluidos_por_relevar_completados: 0 });
+});
+
+test('Marcador «por relevar» en curso (alguien respondió una pregunta): entra una sola vez, con puntos pendientes, usuarios y origen marcado', async () => {
+  const e = await escenario(); resp(e.db, 'e-beto', 'p3', 'b1', ck('a'), 'dato');
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  assert.equal(r.procesos.filter(p => p.id === 'p3').length, 1, 'sin duplicado');
+  const m = por(r, 'p3');
+  assert.deepEqual([m.estado, m.por_relevar, m.respondieron, m.origen], ['En curso', 1, ['Beto Rojas'], 'Agregado por el consultor · marcador «por relevar»']);
+  assert.deepEqual(m.puntos_pendientes.map(x => x.codigo), ['P1.2', 'P2.1', 'P3.1']);
+  assert.deepEqual(r.excluidos, { por_relevar: 0, por_relevar_completados: 0, incluidos_por_relevar: 1, incluidos_por_relevar_completados: 0 });
+  assert.ok(!JSON.stringify(r).includes('dato'), 'el texto de la respuesta no sale');
+});
+
+test('Marcador «por relevar» respondido (completo): entra como Completado y figura en completados, no en pendientes', async () => {
+  const e = await escenario(); resp(e.db, 'e-beto', 'p3', 'b1', ck('a', 'b'), 'x'); resp(e.db, 'e-beto', 'p3', 'b2', ck('c')); resp(e.db, 'e-beto', 'p3', 'b3', ck('d'));
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  assert.equal(por(r, 'p3').estado, 'Completado'); assert.equal(por(r, 'p3').por_mbc, 0);
+  assert.deepEqual(r.excluidos, { por_relevar: 0, por_relevar_completados: 0, incluidos_por_relevar: 1, incluidos_por_relevar_completados: 1 });
+  assert.equal(r.procesos.length, 6);
+});
+
+test('Marcador «por relevar» llenado y con entrevista realizada: sigue la regla de MBC (Completado por MBC) y conserva a quien respondió', async () => {
+  const e = await escenario(); resp(e.db, 'e-beto', 'p3', 'b1', ck('a'), 'dato'); marcar(e.db, 'p3', 'realizada');
+  const m = por(await calcularReporteGerencias(e.env, camp, BLOQUES), 'p3');
+  assert.deepEqual([m.estado, m.por_mbc, m.respondieron, m.puntos_pendientes, m.por_relevar], ['Completado', 1, ['Beto Rojas'], [], 1]);
+});
+
+test('Nombre real con sufijo «(por relevar)» (inventario) no se excluye ni se marca: aparece una sola vez y sin cambios', async () => {
+  const e = await escenario(); proceso(e.db, 'p8', 'Conciliación bancaria (por relevar)');
+  proceso(e.db, 'p9', 'Procesos de la sección Legal (por relevar)', { fuente: 'nuevo' });
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  for (const id of ['p8', 'p9']) { assert.equal(r.procesos.filter(p => p.id === id).length, 1, id); assert.equal(por(r, id).por_relevar, 0, id); }
+  assert.equal(por(r, 'p8').origen, 'Inventario anterior'); assert.equal(por(r, 'p9').origen, 'Agregado en la encuesta');
+  assert.equal(r.excluidos.por_relevar, 1, 'solo el marcador del consultor p3 se excluye');
+});
+
+test('Origen: «gerente» sale legible', async () => {
+  const e = await escenario(); proceso(e.db, 'p8', 'Proceso del gerente', { fuente: 'gerente' });
+  assert.equal(por(await calcularReporteGerencias(e.env, camp, BLOQUES), 'p8').origen, 'Agregado por el gerente');
+});
+
+test('Usuarios: con el marcador llenado vuelve a contarse; sin llenar sigue fuera', async () => {
+  const e = await escenario();
+  const antes = (await calcularReporteGerencias(e.env, camp, BLOQUES)).usuarios.find(u => u.usuario === 'Beto Rojas');
+  assert.deepEqual([antes.iniciados, antes.completados, antes.pendientes], [2, 1, 2]);
+  resp(e.db, 'e-beto', 'p3', 'b1', ck('a'), 'dato');   // Beto (que ya lo había confirmado) escribe: el marcador pasa a «En curso»
+  const en = (await calcularReporteGerencias(e.env, camp, BLOQUES)).usuarios.find(u => u.usuario === 'Beto Rojas');
+  assert.deepEqual([en.iniciados, en.completados, en.pendientes], [3, 1, 3]);
+  e.db.prepare("UPDATE respuestas SET checklist=? WHERE proceso_id='p3' AND pregunta='b1'").run(ck('a', 'b')); resp(e.db, 'e-beto', 'p3', 'b2', ck('c')); resp(e.db, 'e-beto', 'p3', 'b3', ck('d'));
+  const fin = (await calcularReporteGerencias(e.env, camp, BLOQUES)).usuarios.find(u => u.usuario === 'Beto Rojas');
+  assert.deepEqual([fin.iniciados, fin.completados, fin.pendientes], [3, 2, 2]);
+});
+
+test('Observados: la marca «ya no se hace» sobre un marcador llenado sí figura; sobre uno sin llenar no', async () => {
+  const e = await escenario(); revisar(e.db, 'e-carla', 'p3', 'no_existe');
+  assert.ok(!(await calcularReporteGerencias(e.env, camp, BLOQUES)).observados.some(o => /por relevar/.test(o.proceso)));
+  resp(e.db, 'e-beto', 'p3', 'b1', ck('a'), 'dato');
+  const o = (await calcularReporteGerencias(e.env, camp, BLOQUES)).observados.find(x => /por relevar/.test(x.proceso));
+  assert.deepEqual([o.tipo, o.usuarios, o.origen], ['Ya no se hace', ['Carla Díaz'], 'Agregado por el consultor · marcador «por relevar»']);
 });
