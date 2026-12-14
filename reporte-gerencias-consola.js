@@ -15,11 +15,13 @@
   var AZUL = 'FF0B3D91', AZUL_MEDIO = 'FF2F6EDB', NARANJA = 'FFF28C28', AZUL_CLARO = 'FFE3EEFB', TEXTO = 'FF0B2545', NARANJA_CLARO = 'FFFDEBD3', BORDE = 'FFC9DAF2', GRIS = 'FF6B7A99', BLANCO = 'FFFFFFFF';
 
   // Las 18 gerencias del reporte, en su orden: nombre de la hoja y nombre como figura en el Resumen (el de la campaña).
+  // Tercer dato (opcional): nombres anteriores que se aceptan como alias mientras la base conserve el nombre viejo (el renombre en la base se hace desde la pestaña Reasignación); el libro siempre muestra el nombre actual.
+  // Retirar el alias cuando la migración 028 esté aplicada en producción.
   var GERENCIAS = [
     ['Conectividad', 'Gerencia de Conectividad'], ['Cadena de Valor', 'Gerencia de Cadena de Valor'], ['Administración', 'Gerencia de Administración'], ['Marketing', 'Gerencia de Marketing'],
     ['Desarrollo Concesionarios', 'Gerencia de Desarrollo de Concesionarios'], ['Control Interno', 'Gerencia de Control Interno'], ['Tecnología y Transf. Digital', 'Gerencia de Tecnología y Transformación Digital'],
     ['Proyectos', 'Gerencia de Proyectos'], ['Finanzas Contab. y Compras', 'Gerencia de Finanzas, Contabilidad y Compras'], ['Planificación y Producto', 'Gerencia de Planificación y Producto'],
-    ['Transversal', 'Transversal'], ['Logística', 'Gerencia Logística'], ['Estrategia Comercial', 'Gerencia de Estrategia Comercial y Operadores'], ['Servicio', 'Gerencia de Servicio'],
+    ['Transversal', 'Transversal'], ['Logística', 'Gerencia Logística'], ['Estrategia Comercial', 'Gerencia de Estrategia Comercial y Operaciones', ['Gerencia de Estrategia Comercial y Operadores']], ['Servicio', 'Gerencia de Servicio'],
     ['Recursos Humanos', 'Gerencia de Recursos Humanos'], ['Planeamiento Corporativo', 'Gerencia de Planeamiento Corporativo y Asuntos Corporativos'], ['Kinto', 'Gerencia de Kinto'], ['Legal', 'Gerencia Legal']
   ];
   var TODAS = 'Todas las secciones';
@@ -63,6 +65,7 @@
   function repartir(datos){
     var entradas = GERENCIAS.map(function(g){ return {hoja: g[0], nombre: g[1], clave: sinTildes(g[1]), procesos: [], extra: false}; });
     var porClave = {}; entradas.forEach(function(e){ porClave[e.clave] = e; });
+    GERENCIAS.forEach(function(g, i){ (g[2] || []).forEach(function(a){ porClave[sinTildes(a)] = entradas[i]; }); });   // alias: el nombre anterior cae en la misma hoja
     var sinHoja = {};
     function ubicar(nombre, conProcesos){
       var k = sinTildes(nombre), e = porClave[k];
@@ -85,7 +88,8 @@
     entradas.forEach(function(e){ if (propios[e.clave]) e.hoja = propios[e.clave]; });
     usuarios.forEach(function(u){ u.orden = u._e ? entradas.indexOf(u._e) : 9999; delete u._e; });
     usuarios.sort(function(a, b){ return a.orden - b.orden || esp(a.seccion, b.seccion) || esp(a.usuario, b.usuario); });
-    return {entradas: entradas, usuarios: usuarios, sinHoja: Object.keys(sinHoja)};
+    var nombreActual = function(nombre){ var e = porClave[sinTildes(nombre)]; return e ? e.nombre : nombre; };   // nombre vigente de una gerencia (resuelve alias)
+    return {entradas: entradas, usuarios: usuarios, sinHoja: Object.keys(sinHoja), nombreActual: nombreActual};
   }
 
   // ---------------------------------------------------------------- hoja de una gerencia
@@ -390,7 +394,7 @@
     // El Resumen va primero, pero necesita saber de las demás hojas: se arma al final y se reordena.
     var hojas = rep.entradas.map(function(e){ return hojaGerencia(wb, e, corte, rep.usuarios); });
     var uf = hojaUsuarios(wb, rep.usuarios, corte).ultima;
-    hojaObservados(wb, datos.observados, corte);
+    hojaObservados(wb, datos.observados.map(function(o){ return Object.assign({}, o, {gerencia: rep.nombreActual(o.gerencia)}); }), corte);
     hojaCruce(wb, datos, rep, hojas, corte);
     hojaBitacora(wb, datos.bitacora || [], corte);
     var res = hojaResumen(wb, hojas, uf, corte, datos);
@@ -425,5 +429,5 @@
       .then(function(){ boton.disabled = false; boton.textContent = texto; });
   }
 
-  return {armarLibro: armarLibro, exportar: exportar, GERENCIAS: GERENCIAS};
+  return {armarLibro: armarLibro, exportar: exportar, GERENCIAS: GERENCIAS, repartir: repartir};
 });

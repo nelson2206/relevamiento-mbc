@@ -31,8 +31,14 @@ Botón **Completar procesos**: ventana con buscador (código, gerencia, sección
 - Sin enlace de retorno en Procesos observados (la HU solo permite 1 hipervínculo nuevo); la tabla empieza en B4, como dice la HU.
 - Valores que el ejemplo traía pegados (E, G, M, P de totales, estados) van como fórmula.
 
+## Renombre de la gerencia «… Operadores» → «… Operaciones» (dic-2026)
+- Nombre vigente: **Gerencia de Estrategia Comercial y Operaciones** (hoja corta «Estrategia Comercial», sin cambio). La consola empareja por nombre (sin tildes ni mayúsculas), así que solo cambiar la constante dejaría la hoja vacía y mandaría los procesos a una hoja extra.
+- Estrategia elegida: **alias + renombre desde la consola**. `GERENCIAS` acepta el nombre anterior como alias (el libro siempre muestra el nuevo, también en «Procesos observados» y «Usuarios»). El cambio en la base se hace desde la pestaña **Reasignación → Gerencias y secciones** (PR #27), que reescribe el nombre en todas las tablas en un solo lote y deja constancia en la bitácora; por eso no hace falta una migración SQL propia.
+- Orden: 1) publicar Worker + consola (funciona con cualquiera de los dos nombres en la base), 2) renombrar la gerencia desde la consola, 3) regenerar el reporte y comprobar que no hay hoja extra, 4) retirar el alias de `GERENCIAS`.
+- Riesgo: los enlaces de sección ya enviados con `g=Gerencia de Estrategia Comercial y Operadores` dejan de resolver tras la migración; los personales (`?k=`) y los códigos de gerente/cliente no. [A VALIDAR] si se enviaron.
+
 ## Pendiente de validar [A VALIDAR]
-- Nombres reales de las gerencias en la campaña: si alguno difiere de la lista, se crea una hoja extra y se avisa en «Cruce y notas».
+- Nombres reales de las gerencias en la campaña: si alguno difiere de la lista, se crea una hoja extra y se avisa en «Cruce y notas». El nombre real de Estrategia Comercial en producción (14-dic) es «… y Operadores» con 63 procesos vigentes: la migración 028 no se ha ejecutado.
 - Lista de procesos completados por MBC (entrevistas realizadas) contra la que maneja el equipo.
 - «% avance» de asignados: cuenta como completado el proceso respondido por cualquier persona.
 - Cifras de control (370 / 143 / 23 / 204) contra la base real: no se han contrastado.

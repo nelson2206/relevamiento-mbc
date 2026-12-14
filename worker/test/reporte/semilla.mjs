@@ -18,7 +18,7 @@ const GERENCIAS = [
   ['Gerencia de Conectividad', 25, 5, 0, 1], ['Gerencia de Cadena de Valor', 1, 1, 0, 0], ['Gerencia de Administración', 30, 16, 0, 2], ['Gerencia de Marketing', 8, 8, 0, 0],
   ['Gerencia de Desarrollo de Concesionarios', 22, 11, 0, 0], ['Gerencia de Control Interno', 21, 12, 0, 1], ['Gerencia de Tecnología y Transformación Digital', 25, 8, 0, 2],
   ['Gerencia de Proyectos', 18, 6, 0, 1], ['Gerencia de Finanzas, Contabilidad y Compras', 24, 10, 0, 1], ['Gerencia de Planificación y Producto', 20, 9, 0, 1], ['Transversal', 5, 1, 0, 0],
-  ['Gerencia Logística', 40, 6, 23, 0], ['Gerencia de Estrategia Comercial y Operadores', 35, 35, 0, 0], ['Gerencia de Servicio', 39, 5, 0, 5], ['Gerencia de Recursos Humanos', 18, 10, 0, 0],
+  ['Gerencia Logística', 40, 6, 23, 0], ['Gerencia de Estrategia Comercial y Operaciones', 35, 35, 0, 0], ['Gerencia de Servicio', 39, 5, 0, 5], ['Gerencia de Recursos Humanos', 18, 10, 0, 0],
   ['Gerencia de Planeamiento Corporativo y Asuntos Corporativos', 15, 0, 0, 0], ['Gerencia de Kinto', 12, 0, 0, 0], ['Gerencia Legal', 12, 0, 0, 0]
 ];
 const NOMBRES = ['Ana', 'Luis', 'Rosa', 'Pedro', 'Marta', 'Jorge', 'Elena', 'Hugo', 'Carla', 'Diego', 'Lucía', 'Marco', 'Sofía', 'Raúl', 'Irene', 'Tomás', 'Nora', 'Iván'];

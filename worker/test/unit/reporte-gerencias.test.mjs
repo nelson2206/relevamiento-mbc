@@ -212,3 +212,34 @@ test('Observados: la marca «ya no se hace» sobre un marcador llenado sí figur
   const o = (await calcularReporteGerencias(e.env, camp, BLOQUES)).observados.find(x => /por relevar/.test(x.proceso));
   assert.deepEqual([o.tipo, o.usuarios, o.origen], ['Ya no se hace', ['Carla Díaz'], 'Agregado por el consultor · marcador «por relevar»']);
 });
+
+// ---- Tarea 3 · renombre «… Operadores» → «… Operaciones»: la consola acepta ambos nombres (alias) y la migración 028 renombra la base.
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const ReporteGerencias = createRequire(import.meta.url)(fileURLToPath(new URL('../../../reporte-gerencias-consola.js', import.meta.url)));
+const VIEJO = 'Gerencia de Estrategia Comercial y Operadores', NUEVO = 'Gerencia de Estrategia Comercial y Operaciones';
+const sembrarGerencia = (db, nombre) => {
+  db.prepare("INSERT INTO procesos (id, campana_id, gerencia, seccion, proceso, fuente) VALUES ('pe1','c1',?, 'Sección Comercial','Proceso comercial','inventario')").run(nombre);
+  db.prepare("INSERT INTO encuestados (id, campana_id, token, nombre, correo, gerencia, seccion, creado) VALUES ('e-ec','c1','tokenec012345678901','Elena Comercial','e@x.test',?, 'Sección Comercial','2026-11-01T10:00:00.000Z')").run(nombre);
+  db.prepare("INSERT INTO estructura (campana_id, clave, area, gerencia, seccion, orden) VALUES ('c1','gerencia de estrategia comercial y operadores|seccion comercial','',?, 'Sección Comercial',1)").run(nombre);
+};
+
+test('Renombre: con el nombre ANTIGUO en la base, el alias lleva procesos y personas a la hoja «Estrategia Comercial» con el nombre nuevo, sin hoja extra', async () => {
+  const e = await escenario(); sembrarGerencia(e.db, VIEJO);
+  const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
+  const rep = ReporteGerencias.repartir(r);
+  const hoja = rep.entradas.find(x => x.hoja === 'Estrategia Comercial');
+  assert.equal(hoja.nombre, NUEVO); assert.deepEqual(hoja.procesos.map(p => p.id), ['pe1']);
+  assert.deepEqual(rep.entradas.filter(x => x.extra), [], 'no hay hojas extra');
+  assert.deepEqual(rep.sinHoja, [], 'ninguna persona queda sin hoja');
+  const u = rep.usuarios.find(x => x.usuario === 'Elena Comercial'); assert.equal(u.gerenciaTxt, NUEVO);
+  assert.equal(rep.nombreActual(VIEJO), NUEVO);
+});
+
+test('Renombre: con el nombre NUEVO en la base también cae en la misma hoja (antes y después de renombrarla desde la consola)', async () => {
+  const e = await escenario(); sembrarGerencia(e.db, NUEVO);
+  const rep = ReporteGerencias.repartir(await calcularReporteGerencias(e.env, camp, BLOQUES));
+  assert.deepEqual(rep.entradas.find(x => x.hoja === 'Estrategia Comercial').procesos.map(p => p.id), ['pe1']);
+  assert.equal(rep.entradas.filter(x => x.extra).length, 0); assert.deepEqual(rep.sinHoja, []);
+});
