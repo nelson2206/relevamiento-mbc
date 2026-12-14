@@ -409,7 +409,7 @@
   // opciones: {api, campana, boton}. Al terminar devuelve el botón a su texto.
   function exportar(o){
     var boton = o.boton, texto = boton.textContent; boton.disabled = true; boton.textContent = 'Preparando…';
-    Promise.all([cargarExcelJS(), o.api('/a/embudo/reporte-gerencias?campana_id=' + encodeURIComponent(o.campana.id))]).then(function(r){
+    Promise.all([cargarExcelJS(), o.api('/a/embudo/reporte-gerencias?campana_id=' + encodeURIComponent(o.campana.id), null, {cache: 'no-store'})]).then(function(r){
       if (r[1].stoppers_abiertos > 0 && !window.confirm('Hay ' + r[1].stoppers_abiertos + ' stoppers abiertos (procesos que no se pudieron reubicar solos). El reporte los mostrará en su gerencia actual. ¿Emitir el reporte de todos modos?')) return;
       var wb = armarLibro(r[0], r[1]);
       return wb.xlsx.writeBuffer().then(function(buf){

@@ -121,3 +121,26 @@ test('Completado por MBC: no valida el proceso (validado sigue igual) y el marca
   const r = await calcularReporteGerencias(e.env, camp, BLOQUES);
   assert.equal(por(r, 'p2').validado, 0); assert.equal(por(r, 'p3'), undefined); assert.equal(r.excluidos.por_relevar, 1);
 });
+
+// ---- Tarea 1 · datos actualizados: cada llamada lee la base en ese momento (no hay caché en el código) y la respuesta no se cachea fuera.
+test('Datos al día: un proceso agregado, una respuesta nueva y un «completado por MBC» posteriores a la primera llamada salen en la segunda', async () => {
+  const e = await escenario();
+  const a = await e.admin('GET', '/a/embudo/reporte-gerencias?campana_id=c1');
+  assert.equal(a.procesos.length, 5); assert.equal(por(a, 'p2').estado, 'Sin iniciar');
+  proceso(e.db, 'p7', 'Proceso agregado después', { fuente: 'nuevo' });                      // agregado en la encuesta
+  resp(e.db, 'e-carla', 'p2', 'b1', ck('a'), 'nuevo texto', '2026-11-10T10:00:00.000Z');     // respondido por un usuario
+  marcar(e.db, 'p6', 'realizada');                                                           // completado por MBC
+  const b = await e.admin('GET', '/a/embudo/reporte-gerencias?campana_id=c1');
+  assert.equal(b.procesos.length, 6, 'el proceso nuevo ya figura');
+  assert.equal(por(b, 'p2').estado, 'En curso'); assert.equal(por(b, 'p6').estado, 'Completado'); assert.equal(por(b, 'p6').por_mbc, 1);
+  assert.ok(b.procesos.some(p => p.id === 'p7'));
+});
+
+test('Sin caché: la respuesta del reporte lleva cache-control: no-store y las demás rutas de /a/ no se tocan', async () => {
+  const e = await escenario();
+  const r = await e.admin('GET', '/a/embudo/reporte-gerencias?campana_id=c1');
+  assert.equal(r.cabeceras.get('cache-control'), 'no-store');
+  assert.equal(r.cabeceras.get('vary'), 'Origin', 'se conservan las cabeceras CORS');
+  const otra = await e.admin('GET', '/a/health');
+  assert.equal(otra.cabeceras.get('cache-control'), null, 'el cambio se limita a esta ruta');
+});

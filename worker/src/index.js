@@ -3189,8 +3189,8 @@ export default {
         if (ruta === 'GET /a/campana/borrados') return json(await rutaBorradosForzados(env, url), 200, h);
         if (ruta === 'GET /a/campana/historial') return json(await rutaHistorialMatriz(env, url), 200, h);
         if (ruta === 'GET /a/embudo/funnel') return json(await rutaAdminFunnel(env, url), 200, h);
-        if (ruta === 'GET /a/embudo/reporte-gerencias') return json(await rutaAdminReporteGerencias(env, url), 200, h);
         if (ruta.startsWith('GET /a/reasignacion/')) return json(await rutaReasignacion(env, ruta, url, null), 200, h);
+        if (ruta === 'GET /a/embudo/reporte-gerencias') return json(await rutaAdminReporteGerencias(env, url), 200, { ...h, 'Cache-Control': 'no-store' });   // el reporte es una foto del momento: ni el navegador ni el borde de Cloudflare deben guardarla
         if (ruta === 'GET /a/embudo/export') return await exportarEmbudo(env, url, BLOQUES, h);
         if (ruta === 'GET /a/documentos') return json(await rutaDocumentos(env, url), 200, h);
         if (ruta === 'GET /a/documentos/archivo') return await rutaDocumentoArchivo(env, url, h);
