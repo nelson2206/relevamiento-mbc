@@ -149,10 +149,10 @@ const celdasDe = w => { let t = []; w.eachRow(f => f.eachCell(c => { t.push(type
 const hojaEC = rd.getWorksheet('Estrategia Comercial');
 chk('R', 'renombre: la hoja «Estrategia Comercial» (nombre corto sin cambio) titula «' + NUEVO + '»; el Resumen, Usuarios y la nota de Cruce no traen el nombre antiguo', hojaEC && hojaEC.getCell('B1').value === NUEVO
   && celdasDe(rd.getWorksheet('Resumen')).includes(NUEVO) && celdasDe(rd.getWorksheet('Usuarios')).includes(NUEVO) && !rd.worksheets.some(w => celdasDe(w).some(t => t.includes('Operadores'))));
-chk('R', 'renombre: sin hoja extra y el único aviso de «Cruce y notas» es el de la persona sembrada en «BD DMS Proyect» (ninguno de Estrategia Comercial)', nombres.length === 22 && /sin procesos vigentes, por lo que no tienen hoja: BD DMS Proyect\./.test(textoCruce) && !/recibieron hoja propia/.test(textoCruce));
+chk('R', 'renombre: sin hoja extra y el único aviso de «Cruce y notas» es el de la persona sembrada en «BD DMS Proyect» (ninguno de Estrategia Comercial)', nombres.length === 23 && /sin procesos vigentes, por lo que no tienen hoja: BD DMS Proyect\./.test(textoCruce) && !/recibieron hoja propia/.test(textoCruce));
 const viejos = JSON.parse(JSON.stringify(datos).split(NUEVO).join(VIEJO));
 const wb2 = ReporteGerencias.armarLibro(ExcelJS, viejos); const rd2 = new ExcelJS.Workbook(); await rd2.xlsx.load(Buffer.from(await wb2.xlsx.writeBuffer()));
-chk('R', 'alias: con la base todavía en «Operadores» el libro sale igual (22 hojas, mismos nombres, título con el nombre nuevo, ninguna celda con «Operadores»)', igual(rd2.worksheets.map(w => w.name), nombres) && rd2.getWorksheet('Estrategia Comercial').getCell('B1').value === NUEVO && !rd2.worksheets.some(w => celdasDe(w).some(t => t.includes('Operadores'))));
+chk('R', 'alias: con la base todavía en «Operadores» el libro sale igual (23 hojas, mismos nombres, título con el nombre nuevo, ninguna celda con «Operadores»)', igual(rd2.worksheets.map(w => w.name), nombres) && rd2.getWorksheet('Estrategia Comercial').getCell('B1').value === NUEVO && !rd2.worksheets.some(w => celdasDe(w).some(t => t.includes('Operadores'))));
 
 console.log(`\n${fallos ? '✖' : '✔'} ${pasan} controles correctos, ${fallos} con fallo`);
 process.exit(fallos ? 1 : 0);
