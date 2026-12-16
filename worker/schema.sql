@@ -71,7 +71,11 @@ CREATE TABLE IF NOT EXISTS procesos (
   fuera_alcance INTEGER NOT NULL DEFAULT 0,     -- 1 = no se levanta en la encuesta (p. ej. compra de bienes y servicios)
   personas TEXT NOT NULL DEFAULT '',            -- nombres del inventario anterior, uno por línea (buscador por persona)
   matriz_ia TEXT NOT NULL DEFAULT '{}',         -- campos de la matriz que llenó la IA: {campo: {estado, en}}
-  quitado_por TEXT NOT NULL DEFAULT ''          -- quién quitó el proceso de la lista (migracion-014.sql)
+  quitado_por TEXT NOT NULL DEFAULT '',         -- quién quitó el proceso de la lista (migracion-014.sql)
+  gerencia_origen TEXT NOT NULL DEFAULT '',     -- gerencia del inventario anterior, nunca se modifica (migracion-028.sql)
+  seccion_origen TEXT NOT NULL DEFAULT '',
+  fijado INTEGER NOT NULL DEFAULT 0,            -- 1 = movido a mano: la reasignación automática no lo toca
+  fijado_con TEXT NOT NULL DEFAULT ''           -- JSON: ids de quienes ya habían completado al fijarlo (una respuesta nueva de otra gerencia abre ST-05)
 );
 CREATE INDEX IF NOT EXISTS ix_proc_campana ON procesos(campana_id, gerencia, seccion);
 
@@ -410,3 +414,45 @@ CREATE TABLE IF NOT EXISTS borrados_forzados (
   creado TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_bf_camp ON borrados_forzados(campana_id, creado);
+
+-- Reasignación de procesos y gestión de gerencias (migracion-028.sql)
+CREATE TABLE IF NOT EXISTS gerencias_hoja (
+  campana_id TEXT NOT NULL,
+  gerencia TEXT NOT NULL,
+  nombre_hoja TEXT NOT NULL DEFAULT '',      -- nombre de la hoja del Excel (hasta 31 caracteres); '' = se deriva del nombre
+  PRIMARY KEY (campana_id, gerencia)
+);
+
+CREATE TABLE IF NOT EXISTS stoppers (
+  id TEXT PRIMARY KEY,
+  campana_id TEXT NOT NULL,
+  tipo TEXT NOT NULL,                        -- ST-01 … ST-06
+  proceso_id TEXT NOT NULL,
+  respondedores TEXT NOT NULL DEFAULT '[]',  -- [{id, nombre, gerencia, seccion}]
+  destino_sugerido TEXT NOT NULL DEFAULT '', -- JSON {gerencia, seccion} o ''
+  estado TEXT NOT NULL DEFAULT 'abierto',    -- abierto / resuelto
+  detectado TEXT NOT NULL,
+  resuelto TEXT,
+  resolucion TEXT NOT NULL DEFAULT '',       -- aceptar_sugerido / otro_destino / mantener
+  motivo TEXT NOT NULL DEFAULT '',
+  actor_nombre TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_st_camp ON stoppers(campana_id, estado);
+
+CREATE TABLE IF NOT EXISTS reasignacion_bitacora (
+  id TEXT PRIMARY KEY,
+  campana_id TEXT NOT NULL,
+  lote_id TEXT NOT NULL DEFAULT '',
+  tipo TEXT NOT NULL,                        -- auto / stopper / manual / deshacer / renombre
+  proceso_id TEXT NOT NULL DEFAULT '',
+  gerencia_origen TEXT NOT NULL DEFAULT '',  -- ubicación antes del evento
+  seccion_origen TEXT NOT NULL DEFAULT '',
+  gerencia_destino TEXT NOT NULL DEFAULT '',
+  seccion_destino TEXT NOT NULL DEFAULT '',
+  respondedores TEXT NOT NULL DEFAULT '',
+  motivo TEXT NOT NULL DEFAULT '',
+  actor_nombre TEXT NOT NULL DEFAULT '',
+  creado TEXT NOT NULL,
+  deshecho INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_rb_camp ON reasignacion_bitacora(campana_id, creado);

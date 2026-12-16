@@ -75,8 +75,15 @@
       }
       sinHoja[nombre] = 1; return null;
     }
+    // Nombre de hoja propio de la gerencia (campo editable en la herramienta, hasta 31 caracteres): reemplaza al derivado del nombre.
+    var propios = {}; Object.keys(datos.hojas || {}).forEach(function(g){ propios[sinTildes(g)] = nombreHoja(datos.hojas[g]); });
     datos.procesos.forEach(function(p){ ubicar(p.gerencia, true).procesos.push(p); });
-    var usuarios = datos.usuarios.map(function(u){ var e = ubicar(u.gerencia, false); return Object.assign({}, u, {gerenciaTxt: e ? e.nombre : u.gerencia, orden: e ? entradas.indexOf(e) : 9999}); });
+    var usuarios = datos.usuarios.map(function(u){ var e = ubicar(u.gerencia, false); return Object.assign({}, u, {gerenciaTxt: e ? e.nombre : u.gerencia, _e: e}); });
+    // Una gerencia sin procesos ni usuarios no tiene hoja (se oculta, no se borra). Una con usuarios pero sin procesos sí se muestra.
+    var conUsuarios = {}; usuarios.forEach(function(u){ if (u._e) conUsuarios[u._e.clave] = 1; });
+    entradas = entradas.filter(function(e){ return e.procesos.length || e.extra || conUsuarios[e.clave]; });
+    entradas.forEach(function(e){ if (propios[e.clave]) e.hoja = propios[e.clave]; });
+    usuarios.forEach(function(u){ u.orden = u._e ? entradas.indexOf(u._e) : 9999; delete u._e; });
     usuarios.sort(function(a, b){ return a.orden - b.orden || esp(a.seccion, b.seccion) || esp(a.usuario, b.usuario); });
     return {entradas: entradas, usuarios: usuarios, sinHoja: Object.keys(sinHoja)};
   }
@@ -135,6 +142,24 @@
     return {valores: v, estiloEstado: ESTILO_ESTADO[p.estado], asignado: p.fuente === 'nuevo' || p.participan.length > 0};
   }
 
+  // Trazabilidad de la reasignación (columnas R a T, a la derecha de las ocultas): de dónde viene el proceso, quién lo completó (coincide con la gerencia destino)
+  // y quiénes respondieron desde otras gerencias (solo información). Los procesos que migraron se resaltan.
+  function trazabilidad(ws, t, lista, fondo){
+    var cab = ['Gerencia de Origen (Inventario Anterior)', 'Completó (usuario o MBC)', 'Respondieron desde otras gerencias (información)'];
+    cab.forEach(function(h, i){
+      var c = ws.getCell(t.ini - 1, 18 + i); c.value = h; if (fondo === NARANJA) E.cabecera(c, NARANJA_CLARO, TEXTO); else E.cabecera(c, AZUL_MEDIO);
+      estilo(ws.getCell(t.ini - 2, 18 + i), {font: {bold: true, size: 12, color: {argb: BLANCO}}, fill: fondo});
+    });
+    if (!t.n) return;
+    lista.forEach(function(p, i){
+      var f = t.ini + i, o = ws.getCell(f, 18), c = ws.getCell(f, 19), x = ws.getCell(f, 20);
+      o.value = p.stopper_abierto ? 'Stopper abierto (' + p.stopper_abierto + '): pendiente de resolver' : p.migrado ? p.gerencia_origen + ' · ' + p.seccion_origen : p.origen_txt;
+      c.value = p.por_mbc ? 'MBC' : (p.completo_por || []).join(', ');
+      x.value = (p.otros_respondieron || []).map(function(u){ return u.nombre + ' (' + u.gerencia + ')'; }).join('; ');
+      E.fila(o, p.migrado || p.stopper_abierto ? {font: {bold: true, color: {argb: TEXTO}}, fill: NARANJA_CLARO} : undefined); E.fila(c); E.fila(x, {font: {italic: true, color: {argb: GRIS}}});
+    });
+  }
+
   function hojaGerencia(wb, e, corte, usuarios){
     var comp = ordenar(e.procesos.filter(function(p){ return p.estado === 'Completado'; }));
     var pend = ordenar(e.procesos.filter(function(p){ return p.estado === 'En curso' || p.estado === 'Sin iniciar'; }), true);
@@ -143,6 +168,7 @@
     anchos(ws, [34, 40, 46, 21, 44, 26, 52, 3, 13, 13, 13, 13, 13, 13, 13, 13]);
     ws.getColumn(2).width = 34;
     for (var c = 10; c <= 17; c++) ws.getColumn(c).hidden = true;
+    ws.getColumn(18).width = 40; ws.getColumn(19).width = 34; ws.getColumn(20).width = 50;
 
     ws.getCell('B1').value = e.nombre; E.titulo(ws.getCell('B1'));
     ws.getCell('B2').value = TITULO + ' · corte ' + fechaCorte(corte) + '. Procesos completados y pendientes de terminar.'; E.sub(ws.getCell('B2'));
@@ -153,6 +179,8 @@
     var tc = tabla(ws, 8, 'PROCESOS COMPLETADOS (' + comp.length + ')', AZUL, cab, comp.map(function(p){ return filaProceso(p, false); }), 7, 'Sin procesos completados todavía');
     var tp = tabla(ws, tc.siguiente, 'PROCESOS PENDIENTES DE TERMINAR (' + pend.length + ')', NARANJA, ['Sección', 'Proceso', 'Subproceso', 'Estado', 'Usuarios que respondieron / asignados', 'Origen del proceso', 'Puntos por resolver'],
       pend.map(function(p){ return filaProceso(p, true); }), 8, 'Sin procesos pendientes');
+
+    trazabilidad(ws, tc, comp, AZUL); trazabilidad(ws, tp, pend, NARANJA);
 
     // Tarjetas (fila 4 a 6). Solo B5:F5 responden al buscador; J5:N5 guardan los totales sin filtro para el Resumen.
     var tarjetas = [['B', 'PROCESOS VIGENTES', 'en el inventario'], ['C', 'COMPLETADOS', 'por usuarios o por MBC'], ['D', 'PENDIENTES', 'en curso + sin iniciar'], ['E', '% AVANCE', 'completados / vigentes'], ['F', 'USUARIOS CON AVANCE', 'con avance de cargados']];
@@ -233,7 +261,7 @@
   }
 
   // ---------------------------------------------------------------- Resumen
-  function hojaResumen(wb, hojas, uf, corte){
+  function hojaResumen(wb, hojas, uf, corte, stoppers){
     var ws = nuevaHoja(wb, 'Resumen', NARANJA);
     anchos(ws, [50, 14, 16, 14, 14, 14, 14, 14, 32, 14, 14, 14, 14, 14, 14, 18]);
     ws.getCell('B1').value = 'Avance por gerencia · ' + TITULO; E.titulo(ws.getCell('B1'), 20);
@@ -241,6 +269,7 @@
     ws.getCell('B3').value = 'Si ves celdas vacías o en 0, pulsa «Habilitar edición»: el libro calcula sus cifras al abrirse en Excel.'; estilo(ws.getCell('B3'), {font: {italic: true, size: 9, color: {argb: NARANJA}}});
     estilo(ws.getCell('B4'), {font: {bold: true}}); ws.getCell('B4').value = 'Fecha de corte';
     estilo(ws.getCell('C4'), {font: {}}); ws.getCell('C4').value = fechaCorte(corte);
+    if (stoppers !== undefined){ estilo(ws.getCell('E4'), {font: {bold: true}}); ws.getCell('E4').value = 'Stoppers abiertos'; estilo(ws.getCell('F4'), {font: {bold: true, color: {argb: stoppers ? NARANJA : AZUL}}, align: {horizontal: 'center'}}); ws.getCell('F4').value = stoppers; }
 
     var ini = 14, fin = ini + hojas.length - 1, total = fin + 1, rd = function(c){ return '$' + c + '$' + ini + ':$' + c + '$' + fin; };
     // Tarjetas (B6:J8): cada una ocupa dos columnas.
@@ -300,6 +329,22 @@
   }
 
   // ---------------------------------------------------------------- Cruce y notas
+  // Hoja «Bitácora de migraciones» (CA-26): lo que se revisa antes de enviar el reporte al cliente.
+  function hojaBitacora(wb, eventos, corte){
+    var ws = nuevaHoja(wb, 'Bitácora de migraciones', NARANJA, [1, 4]);
+    anchos(ws, [7, 38, 30, 13, 28, 24, 28, 24, 30, 18, 36, 20, 17]);
+    ws.getCell('B1').value = 'Bitácora de migraciones'; E.titulo(ws.getCell('B1'));
+    ws.getCell('B2').value = 'Toda reubicación (automática, stopper resuelto o manual) y cambio de nombre, con quién la hizo. Hora de Lima. Corte ' + fechaCorte(corte) + '.'; E.sub(ws.getCell('B2'));
+    ['N.º', 'Proceso', 'Subproceso', 'Estado', 'Gerencia de origen', 'Sección de origen', 'Gerencia actual', 'Sección actual', 'Quién respondió', 'Criterio', 'Motivo', 'Usuario', 'Fecha y hora (Lima)']
+      .forEach(function(h, i){ var c = ws.getCell(4, i + 2); c.value = h; E.cabecera(c, AZUL_MEDIO); });
+    if (!eventos.length){ ws.getCell(5, 3).value = 'Sin migraciones registradas'; E.fila(ws.getCell(5, 3), {font: {italic: true, color: {argb: GRIS}}}); return ws; }
+    eventos.forEach(function(x, i){
+      var v = [x.n, x.proceso, x.subproceso, x.estado, x.gerencia_origen, x.seccion_origen, x.gerencia_actual, x.seccion_actual, x.respondio, x.criterio + (x.deshecho ? ' (deshecho)' : ''), x.motivo, x.usuario, x.fecha];
+      v.forEach(function(val, j){ E.fila(ws.getCell(5 + i, j + 2), undefined); ws.getCell(5 + i, j + 2).value = val; });
+    });
+    return ws;
+  }
+
   function hojaCruce(wb, datos, rep, hojas, corte){
     var ws = nuevaHoja(wb, 'Cruce y notas', NARANJA);
     anchos(ws, [34, 130]);
@@ -325,6 +370,7 @@
       ['Puntos por resolver', 'Columna H de los pendientes. Solo se llena en procesos «En curso»; en «Sin iniciar» queda vacía. Muestra los códigos P<pregunta>.<punto> de lo que ninguna persona ha cubierto todavía (un punto «no aplica» cuenta como resuelto). Leyenda: ' +
         datos.leyenda_puntos.map(function(x){ return x.codigo + ' = ' + x.etiqueta; }).join(' · ')],
       ['Procesos observados', 'Hoja con los procesos marcados «Ya no se hace» o «Existe, pero no participo» (' + datos.observados.length + ' filas). Es informativa: no modifica ninguna cifra. Los «Existe, pero no participo» siguen vigentes; un «Ya no se hace» sale de vigentes solo si nadie más dice que lo hace.'],
+      ['Reasignación y trazabilidad', 'Cada proceso está bajo la gerencia y sección de quien lo completó (formulario completo); solo migra un proceso completado por un usuario de otra gerencia. En curso, sin iniciar, completado por MBC y misma gerencia no se mueven. Las columnas R a T de cada hoja muestran de dónde viene, quién lo completó y quiénes respondieron desde otras gerencias (solo información). Detalle de cada movimiento en la hoja «Bitácora de migraciones». Stoppers abiertos al corte: ' + (datos.stoppers_abiertos || 0) + '.'],
       ['Cómo se calcula', 'El libro usa fórmulas de Excel y se recalcula al abrirlo. Algunas vistas previas (correo, móvil, SharePoint) pueden mostrar celdas vacías hasta abrirlo en Excel.']
     ];
     filas.forEach(function(f, i){
@@ -344,7 +390,8 @@
     var uf = hojaUsuarios(wb, rep.usuarios, corte).ultima;
     hojaObservados(wb, datos.observados, corte);
     hojaCruce(wb, datos, rep, hojas, corte);
-    var res = hojaResumen(wb, hojas, uf, corte);
+    hojaBitacora(wb, datos.bitacora || [], corte);
+    var res = hojaResumen(wb, hojas, uf, corte, datos.stoppers_abiertos);
     wb.worksheets.forEach(function(w, i){ w.orderNo = i + 1; }); res.orderNo = 0;   // Resumen primero
     return wb;
   }
@@ -363,6 +410,7 @@
   function exportar(o){
     var boton = o.boton, texto = boton.textContent; boton.disabled = true; boton.textContent = 'Preparando…';
     Promise.all([cargarExcelJS(), o.api('/a/embudo/reporte-gerencias?campana_id=' + encodeURIComponent(o.campana.id))]).then(function(r){
+      if (r[1].stoppers_abiertos > 0 && !window.confirm('Hay ' + r[1].stoppers_abiertos + ' stoppers abiertos (procesos que no se pudieron reubicar solos). El reporte los mostrará en su gerencia actual. ¿Emitir el reporte de todos modos?')) return;
       var wb = armarLibro(r[0], r[1]);
       return wb.xlsx.writeBuffer().then(function(buf){
         var dia = /^\d{4}-\d{2}-\d{2}/.test(r[1].corte || '') ? r[1].corte.slice(0, 10) : new Date().toISOString().slice(0, 10);

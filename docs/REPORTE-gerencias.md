@@ -7,6 +7,9 @@ Botón **Reporte por gerencia (Excel)** en Matriz y validación, junto a «Expor
 2. La consola (`reporte-gerencias-consola.js`) descarga ExcelJS la primera vez que se pulsa el botón y arma el libro: Resumen · 18 hojas de gerencia · Usuarios · Procesos observados · Cruce y notas. Las gerencias con procesos vigentes que no estén en la lista de 18 reciben una hoja al final.
 3. El libro usa fórmulas de Excel y queda marcado para recalcular al abrirlo. Nombre: `Reporte_Avance_Inventario_Procesos_TDP_<AAAA-MM-DD>_v4.xlsx`.
 
+## Reasignación y trazabilidad
+Cada hoja de gerencia trae las columnas R a T (origen del inventario anterior, quién completó, quiénes respondieron desde otras gerencias), el libro trae la hoja «Bitácora de migraciones» y el Resumen cuenta los stoppers abiertos. Reglas completas en `docs/REASIGNACION.md`.
+
 ## Reglas de los datos
 - **Estado del proceso** = cobertura (`cobertura.js`): Completado = `respondido`, En curso = `en_curso`, Sin iniciar = `sin_cobertura`. **Completado por MBC** = el equipo marcó la entrevista como realizada (`procesos.entrevista='realizada'`, pestaña Entrevistas → «Completar procesos»): cuenta como **Completado** y en las columnas de usuarios figura **MBC** como realizador (si además respondieron usuarios: «MBC; nombres»). No significa validado ni información nueva, y **solo cambia este reporte**: la cobertura, el panel del cliente, la trazabilidad y las cifras por usuario siguen igual. Ya no existe la categoría «Llenado por entrevista» ni la tabla aparte.
 - Fuera de las tablas: procesos fuera de alcance, `no_vigente` (solo hay marcas «ya no se hace») y los marcadores «Procesos de la sección … (por relevar)» del consultor (`esPorRelevar`). Estos últimos tampoco cuentan en observados ni en los conteos por usuario.

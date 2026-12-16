@@ -33,7 +33,7 @@ try {
   chk('el botón vuelve a quedar habilitado y con su texto', await p.locator('#mReporteGer').isEnabled() && (await p.locator('#mReporteGer').innerText()) === 'Reporte por gerencia (Excel)');
   chk('sin errores en la consola del navegador', errores.length === 0, errores.join(' | '));
   const libro = new ExcelJS.Workbook(); await libro.xlsx.readFile(destino);
-  chk('el libro descargado tiene 22 hojas y el Resumen primero', libro.worksheets.length === 22 && libro.worksheets[0].name === 'Resumen', libro.worksheets.length + ' hojas');
+  chk('el libro descargado tiene 23 hojas y el Resumen primero', libro.worksheets.length === 23 && libro.worksheets[0].name === 'Resumen', libro.worksheets.length + ' hojas');
 } finally { await b.close(); }
 console.log(fallos ? `\n✖ ${fallos} con fallo` : '\n✔ prueba en el navegador correcta');
 process.exit(fallos ? 1 : 0);
