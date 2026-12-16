@@ -266,7 +266,8 @@
   }
 
   // ---------------------------------------------------------------- Resumen
-    var res = hojaResumen(wb, hojas, uf, corte, datos);
+  function hojaResumen(wb, hojas, uf, corte, datos){
+    var incl = (datos.excluidos && datos.excluidos.incluidos_por_relevar) || 0;
     var ws = nuevaHoja(wb, 'Resumen', NARANJA);
     anchos(ws, [50, 14, 16, 14, 14, 14, 14, 14, 32, 14, 14, 14, 14, 14, 14, 18]);
     ws.getCell('B1').value = 'Avance por gerencia · ' + TITULO; E.titulo(ws.getCell('B1'), 20);
