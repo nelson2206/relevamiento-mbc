@@ -9,23 +9,22 @@ import { ahora, normal } from './comun.js';
 import { cargarBase, LIMA } from './embudo-areas.js';
 import { conjuntoPersonas } from './embudo.js';
 import { preguntaRespondida } from './cobertura.js';
+import { esPorRelevar, ESTADO_PROCESO, personasPorProceso } from './procesos-vigentes.js';
+import { origenTxt } from './reasignacion.js';
+export { esPorRelevar, ESTADO_PROCESO };
 
 // Fecha en hora de Lima: AAAA-MM-DD, o con hora (AAAA-MM-DD HH:MM) si `conHora`. Vacío si no hay fecha.
 const fechaLimaCorte = (iso, conHora) => { const t = Date.parse(iso); if (!iso || isNaN(t)) return ''; const s = new Date(t - LIMA).toISOString().replace('T', ' '); return conHora ? s.slice(0, 16) : s.slice(0, 10); };
 
 export const ORIGEN_TXT = { inventario: 'Inventario anterior', nuevo: 'Agregado en la encuesta', consultor: 'Agregado por el consultor' };
-export const ESTADO_PROCESO = { respondido: 'Completado', en_curso: 'En curso', sin_cobertura: 'Sin iniciar' };
 export const TIPO_OBSERVACION = { no_existe: 'Ya no se hace', no_participo: 'Existe, pero no participo' };
-
-// «Procesos de la sección X (por relevar)»: marcador que crea el equipo del proyecto, no un proceso real. Se compara sin tildes ni mayúsculas.
-export const esPorRelevar = p => p.fuente === 'consultor' && [p.proceso, p.subproceso].some(t => /^procesos de la seccion\b.*\(por relevar\)\s*$/.test(normal(t)));
 
 const unicos = lista => [...new Set(lista)];
 const PREG_ANTES = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'];   // mismo formato anterior que cobertura.js
 export async function calcularReporteGerencias(env, camp, bloques) {
   const base = await cargarBase(env, camp, bloques);
   const procesos = (await env.DB.prepare(
-    'SELECT id, codigo, gerencia, seccion, proceso, subproceso, fuente, creado_por, fuera_alcance, entrevista, validacion FROM procesos WHERE campana_id=? ORDER BY gerencia, seccion, orden, proceso, subproceso'
+    'SELECT id, codigo, gerencia, seccion, gerencia_origen, seccion_origen, fijado, macroproceso, proceso, subproceso, fuente, creado_por, fuera_alcance, entrevista, validacion FROM procesos WHERE campana_id=? ORDER BY gerencia, seccion, orden, proceso, subproceso'
   ).bind(camp.id).all()).results;
   const { enc, revs, resp, asig, cobertura } = base;
   // Nomenclatura corta de cada punto: P<número de pregunta>.<número de punto> (P1.4 = punto 4 de la pregunta 1). La pregunta es el orden del bloque en la encuesta.
@@ -50,6 +49,8 @@ export async function calcularReporteGerencias(env, camp, bloques) {
   revs.forEach(r => { if (r.estado === 'vigente' || r.estado === 'cambio') sumar(participan, r.proceso_id, r.encuestado_id); });
   asig.forEach(a => { if (a.origen === 'encuestado') sumar(participan, a.proceso_id, a.encuestado_id); });
 
+  const { completaron, otros } = personasPorProceso(base);
+  const stAbiertos = await abiertosPorProceso(env, camp.id);
   const filas = [];
   reales.forEach(p => {
     const cb = cobertura(p.id);
@@ -63,6 +64,13 @@ export async function calcularReporteGerencias(env, camp, bloques) {
       id: p.id, codigo: p.codigo, gerencia: p.gerencia, seccion: p.seccion, proceso: p.proceso, subproceso: p.subproceso,
       fuente: p.fuente, origen: ORIGEN_TXT[p.fuente] || p.fuente, estado, por_mbc: porMbc ? 1 : 0, validado: p.validacion === 'validado' ? 1 : 0,
       respondieron: quienes,
+      // Trazabilidad de la reasignación: de dónde viene, quién lo completó y quiénes respondieron desde otras gerencias (solo información).
+      gerencia_origen: p.gerencia_origen || p.gerencia, seccion_origen: p.seccion_origen || p.seccion, fijado: p.fijado ? 1 : 0,
+      migrado: (p.gerencia_origen || p.gerencia) !== p.gerencia ? 1 : 0,
+      origen_txt: origenTxt({ ...p, mbc: porMbc, estado }, quienes.length > 0),
+      completo_por: (completaron.get(p.id) || []).map(x => x.nombre),
+      otros_respondieron: (otros.get(p.id) || []).filter(x => normal(x.gerencia) !== normal(p.gerencia)).map(x => ({ nombre: x.nombre, gerencia: x.gerencia, seccion: x.seccion })),
+      stopper_abierto: stAbiertos.get(p.id) || '',
       participan: [...(participan.get(p.id) || [])].map(nom).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es')),
       // Solo los procesos con avance traen sus puntos pendientes; en «Sin iniciar» no hay nada que listar.
       puntos_pendientes: pendientes.map(k => ({ id: k, codigo: punto.get(k).codigo, etiqueta: punto.get(k).etiqueta })),
@@ -94,7 +102,27 @@ export async function calcularReporteGerencias(env, camp, bloques) {
   const corte = ahora();
   return {
     ok: true, generado: corte, corte: fechaLimaCorte(corte, true), campana: { id: camp.id, nombre: camp.nombre },
-    procesos: filas, usuarios, observados, leyenda_puntos: leyenda,
+    procesos: filas, stoppers_abiertos: [...stAbiertos.values()].length, hojas: await nombresHoja(env, camp.id), bitacora: await bitacoraReporte(env, camp.id, filas), usuarios, observados, leyenda_puntos: leyenda,
     excluidos: { por_relevar: relevar.size, por_relevar_completados: [...relevar].filter(id => cobertura(id).estado === 'respondido').length }
   };
+}
+
+// Stoppers abiertos por proceso (tipo) y nombres de hoja del Excel por gerencia (CA-23). Tablas de migracion-028.sql.
+async function abiertosPorProceso(env, campId) {
+  const r = (await env.DB.prepare("SELECT proceso_id, tipo FROM stoppers WHERE campana_id=? AND estado='abierto'").bind(campId).all()).results;
+  return new Map(r.map(x => [x.proceso_id, x.tipo]));
+}
+async function nombresHoja(env, campId) {
+  return Object.fromEntries((await env.DB.prepare('SELECT gerencia, nombre_hoja FROM gerencias_hoja WHERE campana_id=? AND nombre_hoja<>\'\'').bind(campId).all()).results.map(x => [x.gerencia, x.nombre_hoja]));
+}
+// Bitácora de migraciones para la hoja del Excel (CA-26): una fila por evento, con el estado actual del proceso. Sin textos de respuestas.
+const CRITERIO = { auto: 'Automático', stopper: 'Stopper resuelto', manual: 'Manual', liberar: 'Liberar movimiento', deshacer: 'Deshacer', renombre: 'Cambio de nombre' };
+async function bitacoraReporte(env, campId, filas) {
+  const estado = new Map(filas.map(f => [f.id, f.estado]));
+  const r = (await env.DB.prepare('SELECT b.*, p.codigo, p.proceso, p.subproceso FROM reasignacion_bitacora b LEFT JOIN procesos p ON p.id=b.proceso_id WHERE b.campana_id=? ORDER BY b.creado, b.rowid').bind(campId).all()).results;
+  return r.map((x, i) => ({
+    n: i + 1, proceso: x.proceso || '', subproceso: x.subproceso || '', estado: estado.get(x.proceso_id) || '',
+    gerencia_origen: x.gerencia_origen, seccion_origen: x.seccion_origen, gerencia_actual: x.gerencia_destino, seccion_actual: x.seccion_destino,
+    respondio: x.respondedores, criterio: CRITERIO[x.tipo] || x.tipo, deshecho: x.deshecho ? 1 : 0, motivo: x.motivo, usuario: x.actor_nombre, fecha: fechaLimaCorte(x.creado, true)
+  }));
 }

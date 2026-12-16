@@ -358,6 +358,7 @@
         <button class="tab" role="tab" data-tab="encuestados" aria-selected="false">Personas y enlaces</button>
         <button class="tab" role="tab" data-tab="entrevistas" aria-selected="false">Entrevistas</button>
         <button class="tab" role="tab" data-tab="documentos" aria-selected="false">Documentos</button>
+        <button class="tab" role="tab" data-tab="reasignacion" aria-selected="false" id="tabReasig">Reasignación</button>
         <button class="tab" role="tab" data-tab="carga" aria-selected="false">Carga y configuración</button>
       </div>
 
@@ -400,6 +401,7 @@
       <div id="tEntrevistas" class="hidden"></div>
       <div id="tEncuestados" class="hidden"></div>
       <div id="tDocumentos" class="hidden"></div>
+      <div id="tReasignacion" class="hidden"></div>
 
       <div id="tCarga" class="hidden">
         <div class="grid2">
@@ -501,6 +503,7 @@
 <script src="usuarios-consola.js"></script>
 <script src="documentos-consola.js"></script>
 <script src="reporte-gerencias-consola.js"></script>
+<script src="reasignacion-consola.js"></script>
 <script>
 'use strict';
 (function(){
@@ -887,11 +890,14 @@
   document.querySelector('.tabs').addEventListener('click', function(e){
     var t = e.target.closest('.tab'); if (!t) return;
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(x){ x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
-    [['mapa','#tMapa'], ['matriz','#tMatriz'], ['barrido','#tBarrido'], ['entrevistas','#tEntrevistas'], ['encuestados','#tEncuestados'], ['documentos','#tDocumentos'], ['carga','#tCarga']].forEach(function(k){
+    [['mapa','#tMapa'], ['matriz','#tMatriz'], ['barrido','#tBarrido'], ['entrevistas','#tEntrevistas'], ['encuestados','#tEncuestados'], ['documentos','#tDocumentos'], ['reasignacion','#tReasignacion'], ['carga','#tCarga']].forEach(function(k){
       $(k[1]).classList.toggle('hidden', t.dataset.tab !== k[0]);
     });
     if (t.dataset.tab === 'entrevistas') pintarEntrevistas();
     if (t.dataset.tab === 'documentos' && window.DocumentosConsola) window.DocumentosConsola.pintar($('#tDocumentos'));
+    if (t.dataset.tab === 'reasignacion' && window.ReasignacionConsola) window.ReasignacionConsola.pintar($('#tReasignacion'), {api: api, campana: C.campana,
+      alCambiar: function(n){ $('#tabReasig').textContent = n ? 'Reasignación (' + n + ')' : 'Reasignación'; },
+      alRecargar: function(){ abrir(C.campana.id); }});
     ajustarAncho();
   });
 

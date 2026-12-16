@@ -127,6 +127,7 @@ import { limpiarDatos, evaluar, resumenTexto, UBICACIONES, ESQUEMA_IA, PROMPT_IA
 import { PUNTO_CAMPO, ACTOR_IA, ACTOR_CONSOLA, actorEncuestado, sentenciasHistorial, conBorrados, ultimosEventos, puedeAutomatico, valoresDeProceso, validarCampoDeEncuesta, rutaHistorialMatriz, puntosValidados } from './matriz-sync.js';
 import { HttpError, ahora, uid, txt, normal, mismaArea, log, mascara, igualSeguro, tokenNuevo, pinValido, salNueva, hashPin, verificarPin } from './comun.js';
 import { calcularReporteGerencias } from './reporte-gerencias.js';
+import * as REASIG from './reasignacion-db.js';
 import { registrarEventos, visitanteValido, eventosEnlaceCompartido, eventoDelegados, eventosPersonasAgregadas, eventoEnlaceAbierto, eventosIngreso, eventoPrimeraRespuesta, backfillEmbudo, exportarEmbudo, eventoEncuestaTerminada, calcularFunnel, eventosGerenteIngreso, rutaMarcarEnviado } from './embudo.js';
 import { fotoDiaria } from './embudo-areas.js';
 import { hashClaveSup, listaSupervisores, gestionarSupervisores, rutaPersonaPerfil, rutaUsuario, rutaClavesPerfiles, aplicarPerfil, asignarSeccionesYProcesos } from './usuarios.js';
@@ -2961,6 +2962,29 @@ async function rutaAdminFunnel(env, url) {
 }
 
 // Datos del reporte de avance por gerencia (botón «Reporte por gerencia» de Matriz y validación). Solo administración MBC.
+// Reasignación de procesos y gestión de gerencias (HU 15/12/2026). Solo /a/* (administrador MBC): ni la encuesta ni el panel del cliente llegan aquí (CA-28).
+async function campanaReasignacion(env, id) {
+  const camp = await env.DB.prepare('SELECT id, nombre FROM campanas WHERE id=?').bind(txt(id, 60)).first();
+  if (!camp) throw new HttpError(404, 'Campaña no encontrada');
+  return camp;
+}
+async function rutaReasignacion(env, ruta, url, b) {
+  const camp = await campanaReasignacion(env, b ? b.campana_id : url.searchParams.get('campana_id'));
+  switch (ruta) {
+    case 'GET /a/reasignacion/catalogo': return REASIG.catalogo(env, camp, BLOQUES);
+    case 'GET /a/reasignacion/vista-previa': return REASIG.vistaPrevia(env, camp, BLOQUES);
+    case 'POST /a/reasignacion/aplicar': return REASIG.aplicar(env, camp, BLOQUES);
+    case 'GET /a/reasignacion/stoppers': return { ok: true, stoppers: await REASIG.listarStoppers(env, camp.id, url.searchParams.get('estado')) };
+    case 'POST /a/reasignacion/stoppers/resolver': return REASIG.resolverStoppers(env, camp, BLOQUES, b);
+    case 'POST /a/reasignacion/mover': return REASIG.moverProcesos(env, camp, BLOQUES, b);
+    case 'POST /a/reasignacion/liberar': return REASIG.liberarProcesos(env, camp, b);
+    case 'POST /a/reasignacion/deshacer': return REASIG.deshacer(env, camp, b);
+    case 'POST /a/reasignacion/renombrar': return REASIG.renombrar(env, camp, BLOQUES, b);
+    case 'GET /a/reasignacion/bitacora': return REASIG.bitacora(env, camp, BLOQUES, Object.fromEntries(url.searchParams));
+  }
+  throw new HttpError(404, 'Ruta no encontrada');
+}
+
 async function rutaAdminReporteGerencias(env, url) {
   const camp = await env.DB.prepare('SELECT id, nombre FROM campanas WHERE id=?').bind(txt(url.searchParams.get('campana_id'), 60)).first();
   if (!camp) throw new HttpError(404, 'Campaña no encontrada');
@@ -3166,6 +3190,7 @@ export default {
         if (ruta === 'GET /a/campana/historial') return json(await rutaHistorialMatriz(env, url), 200, h);
         if (ruta === 'GET /a/embudo/funnel') return json(await rutaAdminFunnel(env, url), 200, h);
         if (ruta === 'GET /a/embudo/reporte-gerencias') return json(await rutaAdminReporteGerencias(env, url), 200, h);
+        if (ruta.startsWith('GET /a/reasignacion/')) return json(await rutaReasignacion(env, ruta, url, null), 200, h);
         if (ruta === 'GET /a/embudo/export') return await exportarEmbudo(env, url, BLOQUES, h);
         if (ruta === 'GET /a/documentos') return json(await rutaDocumentos(env, url), 200, h);
         if (ruta === 'GET /a/documentos/archivo') return await rutaDocumentoArchivo(env, url, h);
@@ -3174,6 +3199,7 @@ export default {
         if (ruta === 'POST /a/precarga/extraer') return json(await rutaPrecargaExtraer(env, req, url, ctx), 200, h);
         if (req.method === 'POST') {
           const b = await cuerpo(req);
+          if (url.pathname.startsWith('/a/reasignacion/')) return json(await rutaReasignacion(env, ruta, url, b), 200, h);
           if (url.pathname === '/a/flujo/reabrir') return json(await rutaFlujoReabrir(env, b), 200, h);
           if (url.pathname === '/a/campana') return json(await rutaCampanaNueva(env, b), 200, h);
           if (url.pathname === '/a/campana/glosario') return json(await rutaGlosario(env, b), 200, h);
