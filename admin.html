@@ -624,8 +624,9 @@
   var IX = null;         // índices por proceso para calcular la cobertura
   var CARGA = null;      // Excel leído, pendiente de importar
 
-  function api(path, body){
+  function api(path, body, extra){   // extra (opcional): opciones de fetch, p. ej. {cache: 'no-store'} en el reporte por gerencia
     var opt = {headers:{'x-admin-code': CODIGO}};
+    if (extra) for (var k in extra) opt[k] = extra[k];
     if (body){ opt.method = 'POST'; opt.headers['content-type'] = 'application/json'; opt.body = JSON.stringify(body); }
     return pedirServidor(API + path, opt).then(function(r){
       return r.json().catch(function(){ return {ok:false, error:'Respuesta inesperada'}; }).then(function(j){

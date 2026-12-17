@@ -4,7 +4,10 @@
 //     «Completado por MBC» = el equipo marcó la entrevista como realizada (procesos.entrevista='realizada', pestaña Entrevistas → «Completar procesos»): también es Completado
 //     (no es validación ni información nueva) y figura MBC como realizador (`por_mbc`). Solo toca este reporte: la cobertura, el panel y la trazabilidad no cambian.
 //   · Los procesos «no vigentes» (solo hay marcas «ya no se hace») y los fuera de alcance no figuran en las tablas.
-//   · Los marcadores «Procesos de la sección … (por relevar)» creados por el consultor se excluyen de todo (tablas, observados y conteos por usuario).
+//   · Los marcadores «Procesos de la sección … (por relevar)» creados por el consultor se excluyen de todo (tablas, observados y conteos por usuario) MIENTRAS NADIE LOS HAYA LLENADO.
+//     «Llenado por usuarios» = la regla de cobertura.js: estado `en_curso` (alguien respondió al menos una pregunta) o `respondido` (completo). Un marcador llenado es un proceso más:
+//     entra a tablas, observados y conteos por usuario con su estado, usuarios, origen y puntos pendientes normales, y figura con la marca «por relevar» en su origen.
+//     Si además tiene la marca de entrevista realizada, aplica la regla de MBC de siempre (Completado por MBC). Un marcador SIN llenado sigue fuera aunque tenga esa marca.
 import { ahora, normal } from './comun.js';
 import { cargarBase, LIMA } from './embudo-areas.js';
 import { conjuntoPersonas } from './embudo.js';
@@ -16,7 +19,10 @@ export { esPorRelevar, ESTADO_PROCESO };
 // Fecha en hora de Lima: AAAA-MM-DD, o con hora (AAAA-MM-DD HH:MM) si `conHora`. Vacío si no hay fecha.
 const fechaLimaCorte = (iso, conHora) => { const t = Date.parse(iso); if (!iso || isNaN(t)) return ''; const s = new Date(t - LIMA).toISOString().replace('T', ' '); return conHora ? s.slice(0, 16) : s.slice(0, 10); };
 
-export const ORIGEN_TXT = { inventario: 'Inventario anterior', nuevo: 'Agregado en la encuesta', consultor: 'Agregado por el consultor' };
+export const ORIGEN_TXT = { inventario: 'Inventario anterior', nuevo: 'Agregado en la encuesta', gerente: 'Agregado por el gerente', consultor: 'Agregado por el consultor' };
+// Un marcador «por relevar» que los usuarios sí llenaron: su origen sigue empezando por «Agregado por el consultor» (los conteos del Resumen leen ese inicio).
+export const SUFIJO_POR_RELEVAR = ' · marcador «por relevar»';
+export const origenDe = p => (ORIGEN_TXT[p.fuente] || p.fuente) + (esPorRelevar(p) ? SUFIJO_POR_RELEVAR : '');
 export const TIPO_OBSERVACION = { no_existe: 'Ya no se hace', no_participo: 'Existe, pero no participo' };
 
 const unicos = lista => [...new Set(lista)];
@@ -34,7 +40,11 @@ export async function calcularReporteGerencias(env, camp, bloques) {
   const nom = id => nombre.get(id) || '';
 
   const enAlcance = procesos.filter(p => !p.fuera_alcance);
-  const relevar = new Set(enAlcance.filter(esPorRelevar).map(p => p.id));
+  // Marcadores «por relevar»: los que los usuarios llenaron (cobertura en_curso o respondido) son procesos reales; los demás se excluyen.
+  const llenado = id => { const e = cobertura(id).estado; return e === 'en_curso' || e === 'respondido'; };
+  const marcadores = enAlcance.filter(esPorRelevar);
+  const relevar = new Set(marcadores.filter(p => !llenado(p.id)).map(p => p.id));          // sin llenar: excluidos
+  const incluidosRelevar = marcadores.filter(p => !relevar.has(p.id));                       // llenados por usuarios: cuentan
   const reales = enAlcance.filter(p => !relevar.has(p.id));
 
   // Quién respondió cada proceso (en el orden en que respondió) y quién lo tiene asignado por el equipo.
@@ -62,7 +72,7 @@ export async function calcularReporteGerencias(env, camp, bloques) {
     const pendientes = estado === 'En curso' ? cobertura.faltantes(p.id) : [];   // solo los «En curso» traen puntos pendientes; en «Sin iniciar» no hay nada que listar
     filas.push({
       id: p.id, codigo: p.codigo, gerencia: p.gerencia, seccion: p.seccion, proceso: p.proceso, subproceso: p.subproceso,
-      fuente: p.fuente, origen: ORIGEN_TXT[p.fuente] || p.fuente, estado, por_mbc: porMbc ? 1 : 0, validado: p.validacion === 'validado' ? 1 : 0,
+      fuente: p.fuente, origen: origenDe(p), por_relevar: esPorRelevar(p) ? 1 : 0, estado, por_mbc: porMbc ? 1 : 0, validado: p.validacion === 'validado' ? 1 : 0,
       respondieron: quienes,
       // Trazabilidad de la reasignación: de dónde viene, quién lo completó y quiénes respondieron desde otras gerencias (solo información).
       gerencia_origen: p.gerencia_origen || p.gerencia, seccion_origen: p.seccion_origen || p.seccion, fijado: p.fijado ? 1 : 0,
@@ -86,13 +96,13 @@ export async function calcularReporteGerencias(env, camp, bloques) {
     const tipo = TIPO_OBSERVACION[r.estado], p = porProceso.get(r.proceso_id);
     if (!tipo || !p) return;
     const k = r.proceso_id + '|' + r.estado;
-    if (!obs.has(k)) obs.set(k, { gerencia: p.gerencia, seccion: p.seccion, proceso: p.proceso, subproceso: p.subproceso, tipo, origen: ORIGEN_TXT[p.fuente] || p.fuente, usuarios: [] });
+    if (!obs.has(k)) obs.set(k, { gerencia: p.gerencia, seccion: p.seccion, proceso: p.proceso, subproceso: p.subproceso, tipo, origen: origenDe(p), usuarios: [] });
     obs.get(k).usuarios.push(nom(r.encuestado_id));
   });
   const observados = [...obs.values()].map(o => ({ ...o, usuarios: unicos(o.usuarios.filter(Boolean)).sort((a, b) => a.localeCompare(b, 'es')) }))
     .sort((a, b) => a.gerencia.localeCompare(b.gerencia, 'es') || a.seccion.localeCompare(b.seccion, 'es') || a.proceso.localeCompare(b.proceso, 'es') || a.tipo.localeCompare(b.tipo, 'es'));
 
-  // Usuarios: los conteos salen de la regla de participación de la trazabilidad, sin los marcadores «por relevar» (se retiran de la lista de procesos antes de contar).
+  // Usuarios: los conteos salen de la regla de participación de la trazabilidad. Se retiran de la lista solo los marcadores «por relevar» SIN llenar; los llenados vuelven a contarse.
   const personas = await conjuntoPersonas(env, camp, bloques, [], { ...base, procs: base.procs.filter(p => !relevar.has(p.id)) });
   const usuarios = personas.map(r => ({
     gerencia: r.gerencia, seccion: r.seccion, usuario: r.persona_nombre, iniciados: r.n_iniciados, completados: r.n_terminados, pendientes: r.n_procesos - r.n_terminados,
@@ -103,7 +113,11 @@ export async function calcularReporteGerencias(env, camp, bloques) {
   return {
     ok: true, generado: corte, corte: fechaLimaCorte(corte, true), campana: { id: camp.id, nombre: camp.nombre },
     procesos: filas, stoppers_abiertos: [...stAbiertos.values()].length, hojas: await nombresHoja(env, camp.id), bitacora: await bitacoraReporte(env, camp.id, filas), usuarios, observados, leyenda_puntos: leyenda,
-    excluidos: { por_relevar: relevar.size, por_relevar_completados: [...relevar].filter(id => cobertura(id).estado === 'respondido').length }
+    // por_relevar / por_relevar_completados: marcadores EXCLUIDOS (sin llenar; por definición ninguno está completado). incluidos_*: marcadores llenados por usuarios, ya dentro de `procesos`.
+    excluidos: {
+      por_relevar: relevar.size, por_relevar_completados: [...relevar].filter(id => cobertura(id).estado === 'respondido').length,
+      incluidos_por_relevar: incluidosRelevar.length, incluidos_por_relevar_completados: incluidosRelevar.filter(p => cobertura(p.id).estado === 'respondido').length
+    }
   };
 }
 
